@@ -1,0 +1,16 @@
+[
+  {"name": "check_id", "type": "STRING", "mode": "REQUIRED", "description": "Unique id of this check execution."},
+  {"name": "run_id", "type": "STRING", "mode": "NULLABLE", "description": "load_run_log.run_id this check belongs to, if any."},
+  {"name": "demo_session_id", "type": "STRING", "mode": "NULLABLE", "description": "Demo visitor session that produced this row (NULL for non-demo runs). Demo UI filters on it so each visitor sees only their own data."},
+  {"name": "layer", "type": "STRING", "mode": "REQUIRED", "description": "bronze | silver | gold | stream."},
+  {"name": "table_name", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "check_name", "type": "STRING", "mode": "REQUIRED", "description": "e.g. not_null.order_id, unique.order_id, freshness, reconciliation.orders."},
+  {"name": "check_type", "type": "STRING", "mode": "REQUIRED", "description": "completeness | uniqueness | validity | freshness | reconciliation | volume."},
+  {"name": "severity", "type": "STRING", "mode": "REQUIRED", "description": "WARN | ERROR."},
+  {"name": "status", "type": "STRING", "mode": "REQUIRED", "description": "PASS | FAIL."},
+  {"name": "failed_rows", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "total_rows", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "threshold", "type": "STRING", "mode": "NULLABLE", "description": "Rule threshold, e.g. 'failed_rows = 0' or 'lag <= 15 min'."},
+  {"name": "details", "type": "STRING", "mode": "NULLABLE"},
+  {"name": "checked_at", "type": "TIMESTAMP", "mode": "REQUIRED"}
+]

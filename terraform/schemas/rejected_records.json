@@ -1,0 +1,11 @@
+[
+  {"name": "rejected_at", "type": "TIMESTAMP", "mode": "REQUIRED"},
+  {"name": "run_id", "type": "STRING", "mode": "NULLABLE", "description": "load_run_log.run_id, if the record came from a batch run."},
+  {"name": "demo_session_id", "type": "STRING", "mode": "NULLABLE", "description": "Demo visitor session that produced this row (NULL for non-demo runs). Demo UI filters on it so each visitor sees only their own data."},
+  {"name": "pipeline", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "source_ref", "type": "STRING", "mode": "NULLABLE", "description": "File path / message id / API request the record came from."},
+  {"name": "record_key", "type": "STRING", "mode": "NULLABLE", "description": "Business key if it could be parsed (e.g. order_id)."},
+  {"name": "error_code", "type": "STRING", "mode": "REQUIRED", "description": "e.g. MISSING_FIELD, BAD_TYPE, OUT_OF_RANGE, INVALID_ENUM, PARSE_ERROR, FUTURE_TIMESTAMP."},
+  {"name": "error_detail", "type": "STRING", "mode": "NULLABLE"},
+  {"name": "raw_record", "type": "STRING", "mode": "NULLABLE", "description": "Original record exactly as received, so it can be fixed and replayed."}
+]

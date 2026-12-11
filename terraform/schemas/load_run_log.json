@@ -1,0 +1,18 @@
+[
+  {"name": "run_id", "type": "STRING", "mode": "REQUIRED", "description": "Unique id of this run (UUID)."},
+  {"name": "demo_session_id", "type": "STRING", "mode": "NULLABLE", "description": "Demo visitor session that produced this row (NULL for non-demo runs). Demo UI filters on it so each visitor sees only their own data."},
+  {"name": "pipeline", "type": "STRING", "mode": "REQUIRED", "description": "Pipeline name, e.g. file_loader.menus, api_pull.weather."},
+  {"name": "source_type", "type": "STRING", "mode": "REQUIRED", "description": "file | api_pull | webhook | cdc | stream | batch."},
+  {"name": "source_ref", "type": "STRING", "mode": "NULLABLE", "description": "What was read: gs:// path, API endpoint + params, table name."},
+  {"name": "source_checksum", "type": "STRING", "mode": "NULLABLE", "description": "MD5/CRC of the input; used to skip files that were already loaded (idempotency)."},
+  {"name": "target_table", "type": "STRING", "mode": "NULLABLE", "description": "Destination table."},
+  {"name": "status", "type": "STRING", "mode": "REQUIRED", "description": "RUNNING | SUCCESS | PARTIAL | FAILED | SKIPPED_DUPLICATE."},
+  {"name": "started_at", "type": "TIMESTAMP", "mode": "REQUIRED"},
+  {"name": "finished_at", "type": "TIMESTAMP", "mode": "NULLABLE"},
+  {"name": "rows_read", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "rows_loaded", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "rows_rejected", "type": "INT64", "mode": "NULLABLE"},
+  {"name": "bytes_billed", "type": "INT64", "mode": "NULLABLE", "description": "BigQuery bytes billed by this run, for cost tracking."},
+  {"name": "error_message", "type": "STRING", "mode": "NULLABLE"},
+  {"name": "triggered_by", "type": "STRING", "mode": "NULLABLE", "description": "eventarc | scheduler | manual | backfill."}
+]
