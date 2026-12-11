@@ -21,3 +21,18 @@ jobs:
         run: terraform init -backend=false
       - name: validate
         run: terraform validate
+
+  python:
+    name: ruff + pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: install
+        run: pip install -r ingestion/file_loader/requirements.txt pytest httpx ruff
+      - name: lint
+        run: ruff check .
+      - name: test
+        run: pytest -q

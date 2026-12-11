@@ -1,0 +1,18 @@
+[
+  {"name": "restaurant_id", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "restaurant_name", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "city", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "item_id", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "item_name", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "category", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "price_inr", "type": "NUMERIC", "mode": "REQUIRED"},
+  {"name": "is_veg", "type": "BOOL", "mode": "REQUIRED"},
+  {"name": "is_available", "type": "BOOL", "mode": "REQUIRED"},
+  {"name": "updated_at", "type": "TIMESTAMP", "mode": "REQUIRED", "description": "When the partner last changed this item (UTC)."},
+  {"name": "_extra_fields", "type": "STRING", "mode": "NULLABLE", "description": "JSON of columns not in the contract (schema drift), kept instead of dropped."},
+  {"name": "_run_id", "type": "STRING", "mode": "REQUIRED", "description": "fd_ops.load_run_log.run_id"},
+  {"name": "_source_file", "type": "STRING", "mode": "REQUIRED", "description": "gs:// path of the landing file."},
+  {"name": "_source_row_number", "type": "INT64", "mode": "REQUIRED"},
+  {"name": "_ingested_at", "type": "TIMESTAMP", "mode": "REQUIRED"},
+  {"name": "demo_session_id", "type": "STRING", "mode": "NULLABLE"}
+]
