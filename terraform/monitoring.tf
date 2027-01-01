@@ -126,3 +126,92 @@ resource "google_monitoring_alert_policy" "file_loader_errors" {
 
   notification_channels = local.alert_channels
 }
+
+# ---- 4. payments webhook errors ----------------------------------------------------------------
+resource "google_monitoring_alert_policy" "payments_webhook_errors" {
+  count = local.deploy_payments && var.alert_email != "" ? 1 : 0
+
+  display_name = "fd payments webhook ERROR / 5xx"
+  combiner     = "OR"
+
+  conditions {
+    display_name = "ERROR log or 5xx from ${local.payments_webhook}"
+    condition_matched_log {
+      filter = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${local.payments_webhook}\" AND (severity>=ERROR OR httpRequest.status>=500)"
+    }
+  }
+
+  alert_strategy {
+    notification_rate_limit {
+      period = "300s"
+    }
+    auto_close = "1800s"
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = "The payments webhook answered 5xx (publish to Pub/Sub or reject write failed). The provider will retry; check the service logs for the cause."
+  }
+
+  notification_channels = local.alert_channels
+}
+
+# ---- 5. dead letters present -------------------------------------------------------------------
+resource "google_monitoring_alert_policy" "payments_dlq" {
+  count = var.alert_email != "" ? 1 : 0
+
+  display_name = "fd payments DEAD LETTERS present"
+  combiner     = "OR"
+
+  conditions {
+    display_name = "messages waiting in ${local.payments_dlq_hold}"
+    condition_threshold {
+      filter          = "resource.type=\"pubsub_subscription\" AND resource.labels.subscription_id=\"${local.payments_dlq_hold}\" AND metric.type=\"pubsub.googleapis.com/subscription/num_undelivered_messages\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 0
+      duration        = "0s"
+
+      aggregations {
+        alignment_period   = "60s"
+        per_series_aligner = "ALIGN_MAX"
+      }
+    }
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = "Payment events could not be written to BigQuery after 5 attempts and are held in `${local.payments_dlq_hold}` (7 days). Inspect with `gcloud pubsub subscriptions pull ${local.payments_dlq_hold} --limit 5` (without --auto-ack), fix the cause, then republish to `${local.payments_topic}`."
+  }
+
+  notification_channels = local.alert_channels
+}
+
+# ---- 6. BigQuery subscription stuck ------------------------------------------------------------
+resource "google_monitoring_alert_policy" "payments_backlog" {
+  count = var.alert_email != "" ? 1 : 0
+
+  display_name = "fd payments → BigQuery BACKLOG (oldest message > 15 min)"
+  combiner     = "OR"
+
+  conditions {
+    display_name = "oldest unacked message age on ${local.payments_bq_sub}"
+    condition_threshold {
+      filter          = "resource.type=\"pubsub_subscription\" AND resource.labels.subscription_id=\"${local.payments_bq_sub}\" AND metric.type=\"pubsub.googleapis.com/subscription/oldest_unacked_message_age\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 900
+      duration        = "300s"
+
+      aggregations {
+        alignment_period   = "60s"
+        per_series_aligner = "ALIGN_MAX"
+      }
+    }
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = "Payment events are not reaching BigQuery (subscription `${local.payments_bq_sub}`). Check the subscription's error state in the console (permissions, schema mismatch)."
+  }
+
+  notification_channels = local.alert_channels
+}

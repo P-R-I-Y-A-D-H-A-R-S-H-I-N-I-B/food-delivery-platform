@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build one component's image with Cloud Build, record it in terraform/images.auto.tfvars, and apply.
-# Usage: source ../env.sh && scripts/deploy_image.sh <file-loader|weather>
+# Usage: source ../env.sh && scripts/deploy_image.sh <file-loader|weather|payments-webhook>
 #
 # images.auto.tfvars (git-ignored) holds ONE line per component. Only this component's line is replaced,
 # so deploying one component never removes another (an empty image var would make Terraform destroy it).
@@ -11,7 +11,8 @@ component="${1:-}"
 case "$component" in
   file-loader) SRC="ingestion/file_loader"; VAR="file_loader_image"; NAME="file-loader" ;;
   weather)     SRC="ingestion/weather";     VAR="weather_image";     NAME="weather-ingest" ;;
-  *) echo "usage: $0 <file-loader|weather>" >&2; exit 2 ;;
+  payments-webhook) SRC="ingestion/payments_webhook"; VAR="payments_webhook_image"; NAME="payments-webhook" ;;
+  *) echo "usage: $0 <file-loader|weather|payments-webhook>" >&2; exit 2 ;;
 esac
 
 account="$(gcloud config get-value account 2>/dev/null)"

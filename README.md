@@ -128,7 +128,7 @@ weather run FAILED · weather STALE (no OK run for 2h) · file loader ERROR/5xx.
 | first run (bootstrap) | scheduler | SUCCESS: 7 days × 7 cities = 1,176 rows, 1,176 distinct (city, hour) |
 | re-run in the same hour | manual | NO_NEW_DATA, nothing loaded |
 | backfill 2026-12-28 00–05 UTC, 3 times | manual | loaded once (42 rows) |
-| bad API URL | manual (alert test) | FAILED (HTTP 404, not retried), 1 run-log row across 3 attempts, ERROR logged for the FAILED alert |
+| bad API URL | manual (alert test) | FAILED (HTTP 404, not retried), 1 run-log row across 3 attempts, alert email received |
 
 The live test found a real bug: `get_job()` without the job's location returned 404 after a 409 Conflict.
 It affected both services. Fixed, and the test fakes now require the location, like BigQuery does.
