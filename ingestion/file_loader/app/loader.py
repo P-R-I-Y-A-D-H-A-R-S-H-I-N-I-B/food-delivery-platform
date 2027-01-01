@@ -19,7 +19,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from google.api_core.exceptions import Conflict, NotFound, PreconditionFailed
+from google.api_core.exceptions import Conflict, GoogleAPICallError, NotFound, PreconditionFailed
 from google.cloud import bigquery, storage
 
 from .parsing import FileError, parse_file
@@ -38,6 +38,7 @@ class Config:
     project_id: str
     archive_bucket: str
     quarantine_bucket: str
+    bq_location: str = "us-central1"  # BigQuery jobs are regional: get_job must name the location
     menus_prefix: str = "incoming/menus/"
     bronze_table: str = "fd_bronze.menus_raw"
     run_log_table: str = "fd_ops.load_run_log"
@@ -49,6 +50,7 @@ class Config:
             project_id=os.environ["GCP_PROJECT_ID"],
             archive_bucket=os.environ["ARCHIVE_BUCKET"],
             quarantine_bucket=os.environ["QUARANTINE_BUCKET"],
+            bq_location=os.environ.get("BQ_LOCATION") or "us-central1",
         )
 
 
@@ -297,19 +299,34 @@ class FileLoader:
         return self._schemas[table]
 
     def _load(self, table: str, rows: list[dict], job_id: str) -> None:
-        """Batch load job (free, unlike streaming inserts) with a deterministic job_id for idempotency."""
+        """Batch load job (free, unlike streaming inserts) with a deterministic job_id for idempotency.
+
+        409 Conflict → an earlier attempt already submitted it: reuse it if it succeeded.
+        A load job is atomic, so an earlier job that FAILED wrote nothing; retry it under a new suffix.
+        """
         config = bigquery.LoadJobConfig(
             schema=self._schema(table),
             source_format=bigquery.SourceFormat.NEWLINE_DELIMITED_JSON,
             write_disposition=bigquery.WriteDisposition.WRITE_APPEND,
             labels={"project": "food-delivery-platform", "pipeline": "file-loader-menus"},
         )
-        try:
-            job = self.bq.load_table_from_json(rows, self._table(table), job_config=config, job_id=job_id)
-        except Conflict:
-            job = self.bq.get_job(job_id)  # an earlier attempt already submitted this exact load
-            log.info("load job already exists, reusing", extra={"job_id": job_id})
-        job.result()  # raises if the load failed → retried by Eventarc
+        for attempt in range(3):
+            jid = job_id if attempt == 0 else f"{job_id}_retry{attempt}"
+            try:
+                job = self.bq.load_table_from_json(rows, self._table(table), job_config=config, job_id=jid)
+            except Conflict:
+                job = self.bq.get_job(jid, location=self.cfg.bq_location)
+                try:
+                    job.result()
+                except GoogleAPICallError as e:
+                    log.warning("earlier load job failed; retrying under a new job id",
+                                extra={"job_id": jid, "error": str(e)})
+                    continue
+                log.info("load job already exists, reusing", extra={"job_id": jid})
+                return
+            job.result()  # raises if the load failed → 500 → retried by Eventarc
+            return
+        raise RuntimeError(f"load into {table} failed 3 times (job ids {job_id}[_retryN])")
 
     def _write_run_log(self, ctx, result: Result, target: str | None) -> None:
         row = {

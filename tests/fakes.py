@@ -137,7 +137,8 @@ class FakeQueryJob:
 
 
 class FakeBq:
-    def __init__(self):
+    def __init__(self, location: str = "us-central1"):
+        self.location = location  # like real BigQuery: get_job must name the job's location, or it is "not found"
         self.rows: dict[str, list[dict]] = {}
         self.jobs: dict[str, FakeJob] = {}
         self.fail_next_load_on: dict[str, Exception] = {}  # table suffix → error to raise once (job not created)
@@ -174,7 +175,9 @@ class FakeBq:
                 and r.get("window_end")]
         return FakeQueryJob([{"watermark": max(ends) if ends else None}], 10 * 1024 * 1024)
 
-    def get_job(self, job_id):
+    def get_job(self, job_id, location=None):
+        if location != self.location or job_id not in self.jobs:
+            raise NotFound(f"Not found: Job {job_id} (location={location!r})")
         return self.jobs[job_id]
 
     def table(self, name) -> list[dict]:

@@ -31,7 +31,8 @@ def main() -> int:
     log = logging.getLogger("weather")
     try:
         cfg = Config.from_env()
-        result = WeatherJob(cfg, bigquery.Client(project=cfg.project_id), storage.Client(project=cfg.project_id)).run()
+        bq = bigquery.Client(project=cfg.project_id, location=cfg.bq_location)
+        result = WeatherJob(cfg, bq, storage.Client(project=cfg.project_id)).run()
     except Exception:
         log.exception("weather run crashed", extra={"event": "weather_run_finished", "status": "CRASHED"})
         return 1

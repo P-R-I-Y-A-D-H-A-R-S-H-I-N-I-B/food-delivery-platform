@@ -54,6 +54,7 @@ class Config:
     project_id: str
     archive_bucket: str
     api_url: str = DEFAULT_URL
+    bq_location: str = "us-central1"  # BigQuery jobs are regional: get_job must name the location
     bronze_table: str = "fd_bronze.weather_raw"
     run_log_table: str = "fd_ops.load_run_log"
     rejected_table: str = "fd_ops.rejected_records"
@@ -72,6 +73,7 @@ class Config:
             project_id=os.environ["GCP_PROJECT_ID"],
             archive_bucket=os.environ["ARCHIVE_BUCKET"],
             api_url=os.environ.get("OPEN_METEO_URL") or DEFAULT_URL,
+            bq_location=os.environ.get("BQ_LOCATION") or "us-central1",
             triggered_by=os.environ.get("TRIGGERED_BY") or ("backfill" if start else "scheduler"),
             window_start=_parse_hour(start) if start else None,
             window_end=_parse_hour(end) if end else None,
@@ -224,7 +226,7 @@ class WeatherJob:
                 job = self.bq.load_table_from_json(rows, f"{self.cfg.project_id}.{table}", job_config=config,
                                                    job_id=jid)
             except Conflict:
-                job = self.bq.get_job(jid)
+                job = self.bq.get_job(jid, location=self.cfg.bq_location)
                 try:
                     job.result()
                 except GoogleAPICallError as e:

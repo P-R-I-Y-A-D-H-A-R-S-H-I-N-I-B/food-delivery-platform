@@ -40,7 +40,8 @@ app = FastAPI(title="fd-file-loader")
 @lru_cache(maxsize=1)
 def get_loader() -> FileLoader:
     cfg = Config.from_env()
-    return FileLoader(cfg, storage.Client(project=cfg.project_id), bigquery.Client(project=cfg.project_id))
+    bq = bigquery.Client(project=cfg.project_id, location=cfg.bq_location)
+    return FileLoader(cfg, storage.Client(project=cfg.project_id), bq)
 
 
 @app.get("/healthz")

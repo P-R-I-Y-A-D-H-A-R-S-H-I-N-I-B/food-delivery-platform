@@ -4,6 +4,7 @@ import pytest
 from app.loader import Config, FileEvent, FileLoader
 from app.validation import REQUIRED_FIELDS
 from fakes import FakeBq, FakeBucket, FakeGcs
+from google.api_core.exceptions import BadRequest
 
 LANDING, ARCHIVE, QUARANTINE = "landing", "archive", "quarantine"
 NOW = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
@@ -118,6 +119,20 @@ def test_crash_after_bronze_load_does_not_duplicate_rows_on_retry(env, fail_poin
     assert len(bq.table("fd_ops.rejected_records")) == 1
     assert runlog_statuses(bq) == ["PARTIAL"]
     assert gcs.bucket(LANDING).objects == {}
+
+
+def test_earlier_failed_load_job_does_not_block_retries(env):
+    gcs, bq, loader = env
+    event = drop(gcs, data=csv_file(good=3, bad=0))
+    bq.fail_job_on["menus_raw"] = BadRequest("load job failed")  # job exists (same job_id) but FAILED
+    with pytest.raises(BadRequest):
+        loader.handle(event)
+    assert bq.table("fd_bronze.menus_raw") == []
+
+    # Eventarc retry: same job_id → 409 → existing job FAILED (wrote nothing) → new job id, loaded once.
+    assert loader.handle(event).status == "SUCCESS"
+    assert len(bq.table("fd_bronze.menus_raw")) == 3
+    assert any(j.endswith("_retry1") for j in bq.jobs)
 
 
 def test_non_menu_objects_are_ignored(env):
