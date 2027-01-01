@@ -25,3 +25,6 @@ service-account*.json
 .idea/
 .vscode/
 .venv-beam/
+
+# Phase 5 CDC run logs (may name the instance)
+terraform/cdc.*.log

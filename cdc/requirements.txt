@@ -1,0 +1,3 @@
+# Phase 5 CDC helper (runs on the laptop, not deployed)
+cloud-sql-python-connector[pg8000]==1.24.4
+google-cloud-bigquery>=3.25

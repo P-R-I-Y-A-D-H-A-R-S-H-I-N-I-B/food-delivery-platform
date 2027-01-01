@@ -4,7 +4,7 @@ An end-to-end data platform for a fictional food-delivery business. It ingests *
 (file drops, API pull, webhooks, database CDC, real-time events), validates them, and models them
 into bronze → silver → gold layers in BigQuery, with data-quality checks, monitoring and cost tracking.
 
-> Status: Phase 1 (foundation) ✅ · Phase 2 (file-drop ingestion) ✅ · Phase 3 (weather API pull + payment webhooks) ✅ · Phase 4 (real-time stream) ✅ built, Dataflow job OFF · Phase 5 (CDC) next
+> Status: Phase 1 (foundation) ✅ · Phase 2 (file-drop ingestion) ✅ · Phase 3 (weather API pull + payment webhooks) ✅ · Phase 4 (real-time stream) ✅ built, Dataflow job OFF · Phase 5 (database CDC) ✅ built, on demand (nothing running) · Phase 6 (gold models) next
 
 ## Architecture (target)
 
@@ -32,6 +32,7 @@ terraform/      infrastructure as code (APIs, buckets, datasets, ops tables, ser
   schemas/      BigQuery schemas for the ops tables
 docs/           design notes and decisions
   ui/           demo app UI mockups (HTML) and screenshots
+cdc/            Phase 5 app-database simulator, Datastream setup, silver views (sql/), DB-vs-BigQuery verify
 .github/        CI (terraform fmt + validate)
 ```
 
@@ -218,3 +219,54 @@ two demo sessions never share a row. The tests were checked by breaking the code
 
 **Not verified yet (first real run):** the Dataflow launch itself, worker permissions on Pub/Sub/BigQuery,
 the auto-cancel service option on a streaming job, and the real cost per hour.
+
+## Phase 5: database change data capture (Cloud SQL Postgres → Datastream → BigQuery)
+
+```
+app database (Cloud SQL Postgres 16, schema app: customers, restaurants, orders; all with primary keys)
+   │  logical decoding: publication fd_pub + replication slot fd_slot (pgoutput), user `datastream` (REPLICATION)
+   ▼
+Datastream stream: backfill existing rows, then every INSERT / UPDATE / DELETE
+   │  TLS with the server certificate verified · only Datastream's static IPs are allow-listed
+   ▼
+fd_bronze.<app tables>  APPEND-ONLY: one row per change + datastream_metadata (change_type, source_timestamp, …)
+   ├─► fd_silver.customers_scd2      SCD Type 2: valid_from / valid_to / is_current / is_deleted, email + phone hashed
+   ├─► fd_silver.orders_current      latest version per order; hard-deleted orders disappear
+   └─► fd_silver.restaurants_current
+```
+
+Append-only (not merge) on purpose: the full change history is what SCD Type 2 needs, and a row that is updated
+three times keeps all three versions.
+
+**Cost: nothing exists until a test.** A *stopped* Cloud SQL instance still bills its disk and idle public IP
+(~$9/month), so the database and stream are created on demand and deleted afterwards. Always present (free):
+password secrets (empty), IAM for the Datastream service agent, and the alerts.
+
+```bash
+scripts/cdc_up.sh     # billed: type "start"; instance → setup + seed → stream (backfill) → silver views (~15-25 min)
+(cd cdc && python -m appdb.cli simulate --instance <printed connection name> --rounds 2)  # app activity
+(cd cdc && python -m appdb.cli verify   --instance <...>)   # Postgres vs BigQuery, row for row; exit 1 on any diff
+scripts/cdc_down.sh   # type "delete": stream, then instance, then password versions; checks nothing is left
+```
+The simulated app moves orders through PLACED → ACCEPTED → PICKED_UP → DELIVERED (or CANCELLED), moves 3
+customers to a new address per round (the SCD2 case), changes an email, toggles a restaurant, adds orders and
+hard-deletes a cancelled order (the "row vanished at the source" case).
+
+Safety nets:
+- **Plan gate:** the scripts apply a saved plan only if every change is a CDC resource. Drift anywhere else aborts.
+- **Secrets:** passwords are generated per test, piped to Secret Manager on stdin (never on a command line, never
+  in Terraform state), and destroyed on teardown.
+- **Network:** the laptop connects through the Cloud SQL connector (IAM + TLS), so the laptop's IP is never allow-listed.
+- **Alerts:** **COST GUARD** (instance up > 3 h), **DISK > 80%** (autoresize is off; a stalled replication slot
+  keeps WAL until the disk fills), **Datastream ERROR** logs.
+- **Teardown check:** `cdc_down.sh` reports success only after the live APIs list 0 instances and 0 streams.
+
+**Tested without spending anything** (17 unit tests): setup SQL follows the Datastream Postgres guide; passwords that
+could escape the SQL quotes are refused; every statement is parameterised; orders only move one step and finished
+orders never change; the DB-vs-BigQuery comparison is exact to the microsecond and never prints raw email or phone;
+the views render fully and refuse missing or ambiguous source tables. The tests were checked by breaking the code on
+purpose (4 breaks, each made a test fail).
+
+**Not verified yet (first real run):** the BigQuery table names Datastream uses with a single target dataset (the
+views discover them instead of assuming), how backfill rows are ordered against later changes, whether append-only
+mode avoids BigQuery CDC merge charges, and the real cost of one test.
