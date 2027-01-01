@@ -1,0 +1,29 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Start</title><link rel="stylesheet" href="style.css"></head><body>
+<div class="top"><div class="logo">🍛 Food Delivery <span>Data Platform</span> · Live Demo</div><div class="spacer"></div>
+<span class="chip lite">Lite mode · always on</span><span class="chip">session: <b class="mono">demo-7f3a9c</b></span><span class="chip">expires in 6d 23h</span></div>
+<div class="layout"><div class="side"><a class="on" href="01-start.html">Start</a><a class="" href="02-send-data.html">Send data</a><a class="" href="03-pipeline-tracker.html">Pipeline tracker</a><a class="" href="04-data-quality.html">Data quality</a><a class="" href="05-dashboard.html">My dashboard</a><div class="foot">You only see data tagged with your session id.<br>Demo data auto-deletes after 7 days.</div></div>
+<div class="main">
+<h1>See a real data platform move your data</h1>
+<div class="sub">Send sample data from 5 different sources and watch it travel from raw (bronze) to clean (silver) to business tables (gold). Streaming vs batch, side by side.</div>
+<div class="grid g2" style="margin-bottom:16px">
+<div class="card"><h3>How it works</h3>
+<ol style="margin-left:18px;line-height:1.9">
+<li>You get a private <b>demo session</b> (<span class="mono">demo-7f3a9c</span>).</li>
+<li>Click a source on <b>Send data</b> — orders, payments, rider GPS, menu files, weather.</li>
+<li>Watch each record pass every stage on the <b>Pipeline tracker</b>.</li>
+<li>Break things on purpose with <b>Inject bad data</b> and see the quality checks catch it.</li></ol>
+<div style="margin-top:14px"><span class="btn">Start with sample data →</span> &nbsp;<span class="btn sec">Watch 3-min video</span></div></div>
+<div class="card"><h3>Architecture</h3>
+<div style="font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.75;background:#f7f8fb;border-radius:8px;padding:12px">
+Menu files  → GCS → Eventarc → Cloud Run ─┐<br>
+Weather API → Scheduler → Cloud Run job ──┤<br>
+Payments    → Webhook (Cloud Run) → Pub/Sub ┤→ BigQuery bronze<br>
+Rider GPS   → Pub/Sub → Dataflow ─────────┤   → silver → gold<br>
+Orders DB   → Cloud SQL → Datastream (CDC) ┘   (Dataform)<br></div>
+<div class="muted" style="margin-top:10px">Every load is logged in <span class="mono">fd_ops.load_run_log</span>; every rejected row in <span class="mono">fd_ops.rejected_records</span>.</div></div></div>
+<div class="grid g4">
+<div class="card kpi"><div class="muted">Sources</div><div class="v">5</div><div class="muted">file · API · webhook · CDC · stream</div></div>
+<div class="card kpi"><div class="muted">Layers</div><div class="v">3 + ops</div><div class="muted">bronze → silver → gold</div></div>
+<div class="card kpi"><div class="muted">Streaming latency</div><div class="v">~5 s</div><div class="muted">event → bronze</div></div>
+<div class="card kpi"><div class="muted">Batch freshness</div><div class="v">≤ 60 min</div><div class="muted">or click “Run batch now”</div></div></div>
+</div></div><div class="note">UI mockup · sample numbers, not live data</div></body></html>

@@ -1,0 +1,26 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Pipeline tracker</title><link rel="stylesheet" href="style.css"></head><body>
+<div class="top"><div class="logo">🍛 Food Delivery <span>Data Platform</span> · Live Demo</div><div class="spacer"></div>
+<span class="chip lite">Lite mode · always on</span><span class="chip">session: <b class="mono">demo-7f3a9c</b></span><span class="chip">expires in 6d 23h</span></div>
+<div class="layout"><div class="side"><a class="" href="01-start.html">Start</a><a class="" href="02-send-data.html">Send data</a><a class="on" href="03-pipeline-tracker.html">Pipeline tracker</a><a class="" href="04-data-quality.html">Data quality</a><a class="" href="05-dashboard.html">My dashboard</a><div class="foot">You only see data tagged with your session id.<br>Demo data auto-deletes after 7 days.</div></div>
+<div class="main">
+<h1>Pipeline tracker</h1><div class="sub">Every record you sent, and the time it reached each stage. Streaming reaches bronze in seconds; batch waits for its run.</div>
+<div class="grid g2" style="margin-bottom:16px">
+<div class="card"><h3>Streaming vs batch — time to bronze</h3>
+<div style="margin:6px 0 4px" class="muted">Payment webhook (median of 10)</div><div style="display:flex;align-items:center;gap:8px"><div style="height:22px;width:6%;background:#2a9d8f;border-radius:4px"></div><b style="white-space:nowrap">3.8 s</b></div>
+<div style="margin:12px 0 4px" class="muted">Rider GPS via Pub/Sub (median of 30)</div><div style="display:flex;align-items:center;gap:8px"><div style="height:22px;width:8%;background:#2a9d8f;border-radius:4px"></div><b style="white-space:nowrap">5.1 s</b></div>
+<div style="margin:12px 0 4px" class="muted">Menu file via GCS + Eventarc</div><div style="display:flex;align-items:center;gap:8px"><div style="height:22px;width:22%;background:#fca311;border-radius:4px"></div><b style="white-space:nowrap">41 s</b></div>
+<div style="margin:12px 0 4px" class="muted">Gold tables (batch, hourly)</div><div style="display:flex;align-items:center;gap:8px"><div style="height:22px;width:88%;background:#e9c46a;border-radius:4px"></div><b style="white-space:nowrap">up to 60 min</b></div></div>
+<div class="card"><h3>Stages</h3><div style="display:flex;align-items:center;gap:8px;margin:18px 0;font-weight:600;font-size:13px">
+<span class="tag t-ok">Sent</span>→<span class="tag t-ok">Landing / Pub/Sub</span>→<span class="tag t-ok">Bronze</span>→<span class="tag t-wait">Silver</span>→<span class="tag t-wait">Gold</span></div>
+<div class="muted" style="line-height:1.7">Green = record found at that stage (queried by your session id).<br>Grey = waiting for the next batch run. Red = rejected — see Data quality.</div></div></div>
+<div class="card"><h3>Your records (latest 8)</h3><table>
+<tr><th>Record</th><th>Source</th><th>Type</th><th>Sent</th><th>Landing / queue</th><th>Bronze</th><th>Silver</th><th>Gold</th></tr>
+<tr><td class="mono">pay_000981</td><td>Payment webhook</td><td><span class="tag t-stream">stream</span></td><td>13:42:01</td><td>+0.2 s</td><td><span class="tag t-ok">+3.6 s</span></td><td><span class="tag t-wait">waiting</span></td><td><span class="tag t-wait">waiting</span></td></tr>
+<tr><td class="mono">pay_000982</td><td>Payment webhook</td><td><span class="tag t-stream">stream</span></td><td>13:42:01</td><td>+0.2 s</td><td><span class="tag t-ok">+3.9 s</span></td><td><span class="tag t-wait">waiting</span></td><td><span class="tag t-wait">waiting</span></td></tr>
+<tr><td class="mono">pay_000981 (resent)</td><td>Payment webhook</td><td><span class="tag t-stream">stream</span></td><td>13:42:05</td><td>+0.2 s</td><td><span class="tag t-bad">duplicate · dropped</span></td><td>—</td><td>—</td></tr>
+<tr><td class="mono">gps R0042 ×30</td><td>Rider GPS</td><td><span class="tag t-stream">stream</span></td><td>13:41:20</td><td>+0.1 s</td><td><span class="tag t-ok">+5.1 s</span></td><td><span class="tag t-ok">+62 s (1-min window)</span></td><td><span class="tag t-wait">waiting</span></td></tr>
+<tr><td class="mono">partner_a_menus.csv</td><td>Menu file</td><td><span class="tag t-batch">batch</span></td><td>13:40:12</td><td>+1 s</td><td><span class="tag t-ok">+41 s · 19 rows</span></td><td><span class="tag t-wait">waiting</span></td><td><span class="tag t-wait">waiting</span></td></tr>
+<tr><td class="mono">partner_a (6 rows)</td><td>Menu file</td><td><span class="tag t-batch">batch</span></td><td>13:40:12</td><td>+1 s</td><td><span class="tag t-bad">rejected · 6</span></td><td>—</td><td>—</td></tr>
+<tr><td class="mono">weather 7 cities</td><td>Weather API</td><td><span class="tag t-batch">batch</span></td><td>13:39:50</td><td>+2 s</td><td><span class="tag t-ok">+9 s · 7 rows</span></td><td><span class="tag t-wait">waiting</span></td><td><span class="tag t-wait">waiting</span></td></tr>
+<tr><td class="mono">order O-10231</td><td>Orders DB (CDC)</td><td><span class="tag t-stream">stream</span></td><td>13:39:31</td><td>+0 s</td><td><span class="tag t-ok">+14 s</span></td><td><span class="tag t-wait">waiting</span></td><td><span class="tag t-wait">waiting</span></td></tr>
+</table></div></div></div><div class="note">UI mockup · sample numbers, not live data</div></body></html>

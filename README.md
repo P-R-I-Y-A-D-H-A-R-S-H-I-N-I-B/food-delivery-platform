@@ -18,12 +18,20 @@ into bronze → silver → gold layers in BigQuery, with data-quality checks, mo
 
 Then: silver (typed, deduplicated, SCD Type 2) → gold (Dataform models joining all sources) → dashboard.
 
+## Demo app (planned): UI reference
+
+A public demo lets visitors send sample data and watch it flow, streaming vs batch, side by side.
+Design mockups (sample numbers, not live data): [docs/ui/](docs/ui/README.md)
+
+![Pipeline tracker mockup](docs/ui/screens/03-pipeline-tracker.png)
+
 ## Repo layout
 
 ```
 terraform/      infrastructure as code (APIs, buckets, datasets, ops tables, service accounts, IAM)
   schemas/      BigQuery schemas for the ops tables
 docs/           design notes and decisions
+  ui/           demo app UI mockups (HTML) and screenshots
 .github/        CI (terraform fmt + validate)
 ```
 

@@ -1,0 +1,29 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Data quality</title><link rel="stylesheet" href="style.css"></head><body>
+<div class="top"><div class="logo">🍛 Food Delivery <span>Data Platform</span> · Live Demo</div><div class="spacer"></div>
+<span class="chip lite">Lite mode · always on</span><span class="chip">session: <b class="mono">demo-7f3a9c</b></span><span class="chip">expires in 6d 23h</span></div>
+<div class="layout"><div class="side"><a class="" href="01-start.html">Start</a><a class="" href="02-send-data.html">Send data</a><a class="" href="03-pipeline-tracker.html">Pipeline tracker</a><a class="on" href="04-data-quality.html">Data quality</a><a class="" href="05-dashboard.html">My dashboard</a><div class="foot">You only see data tagged with your session id.<br>Demo data auto-deletes after 7 days.</div></div>
+<div class="main">
+<h1>Data quality</h1><div class="sub">What the checks caught in your session. Nothing is silently dropped: every rejected row is stored with its reason.</div>
+<div class="grid g4" style="margin-bottom:16px">
+<div class="card kpi"><div class="muted">Rows received</div><div class="v">106</div></div>
+<div class="card kpi"><div class="muted">Loaded</div><div class="v" style="color:#1f7a35">94</div></div>
+<div class="card kpi"><div class="muted">Rejected</div><div class="v" style="color:#b42318">12</div></div>
+<div class="card kpi"><div class="muted">Duplicates skipped</div><div class="v">1 file · 3 events</div></div></div>
+<div class="grid g2" style="margin-bottom:16px">
+<div class="card"><h3>Rejections by reason</h3><table>
+<tr><th>Error code</th><th>Meaning</th><th>Rows</th></tr>
+<tr><td class="mono">BAD_TYPE</td><td>price “abc”, is_veg “maybe”</td><td>4</td></tr>
+<tr><td class="mono">INVALID_ENUM</td><td>city “Gotham”, category “snack”</td><td>3</td></tr>
+<tr><td class="mono">FUTURE_TIMESTAMP</td><td>updated_at next week</td><td>2</td></tr>
+<tr><td class="mono">DUPLICATE_IN_FILE</td><td>same item twice in one file</td><td>2</td></tr>
+<tr><td class="mono">SCHEMA_MISMATCH</td><td>file missing <span class="mono">price_inr</span> → quarantined</td><td>1 file</td></tr></table></div>
+<div class="card"><h3>Load runs</h3><table>
+<tr><th>Source</th><th>Status</th><th>Read</th><th>Loaded</th><th>Rejected</th></tr>
+<tr><td>partner_a_menus.csv</td><td><span class="tag t-batch">PARTIAL</span></td><td>25</td><td>19</td><td>6</td></tr>
+<tr><td>partner_a_menus_RESENT.csv</td><td><span class="tag t-wait">SKIPPED_DUPLICATE</span></td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>partner_b_menus.csv</td><td><span class="tag t-bad">FAILED</span></td><td>—</td><td>0</td><td>file</td></tr>
+<tr><td>partner_c_menus.json</td><td><span class="tag t-ok">SUCCESS</span></td><td>12</td><td>12</td><td>0</td></tr>
+<tr><td>weather 13:00</td><td><span class="tag t-ok">SUCCESS</span></td><td>7</td><td>7</td><td>0</td></tr></table></div></div>
+<div class="card"><h3>Rejected row example</h3><div class="mono" style="background:#f7f8fb;border-radius:8px;padding:12px;line-height:1.7">
+error_code: <b>INVALID_ENUM</b> · field: city · value: "Gotham" · allowed: Chennai, Bengaluru, Mumbai, Delhi, Hyderabad, Pune, Kolkata<br>
+source_ref: gs://fd-landing-…/incoming/menus/partner_a_menus.csv · row 14 · run_id 6b1e…c2</div></div></div></div><div class="note">UI mockup · sample numbers, not live data</div></body></html>

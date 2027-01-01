@@ -1,0 +1,22 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Send data</title><link rel="stylesheet" href="style.css"></head><body>
+<div class="top"><div class="logo">🍛 Food Delivery <span>Data Platform</span> · Live Demo</div><div class="spacer"></div>
+<span class="chip lite">Lite mode · always on</span><span class="chip">session: <b class="mono">demo-7f3a9c</b></span><span class="chip">expires in 6d 23h</span></div>
+<div class="layout"><div class="side"><a class="" href="01-start.html">Start</a><a class="on" href="02-send-data.html">Send data</a><a class="" href="03-pipeline-tracker.html">Pipeline tracker</a><a class="" href="04-data-quality.html">Data quality</a><a class="" href="05-dashboard.html">My dashboard</a><div class="foot">You only see data tagged with your session id.<br>Demo data auto-deletes after 7 days.</div></div>
+<div class="main">
+<h1>Send data</h1><div class="sub">Each button sends sample data through a different ingestion path. Limits: 20 actions per session, files ≤ 1 MB.</div>
+<div class="grid g3">
+<div class="card"><span class="tag t-stream">STREAMING</span><h3 style="margin-top:8px">🛵 Place orders</h3><div class="muted">Inserts orders into the app database (Cloud SQL). Datastream copies them to BigQuery (CDC).</div>
+<div style="margin:12px 0"><span class="btn">Place 10 orders</span></div><div class="muted">Needs full mode</div></div>
+<div class="card"><span class="tag t-stream">STREAMING</span><h3 style="margin-top:8px">💳 Payment webhooks</h3><div class="muted">Signed webhook → Cloud Run → Pub/Sub → bronze. Duplicate deliveries are dropped by event id.</div>
+<div style="margin:12px 0"><span class="btn">Send 10 payments</span> <span class="btn sec">Resend same 3</span></div><div class="muted">Last: 10 sent · 0 duplicates loaded</div></div>
+<div class="card"><span class="tag t-stream">STREAMING</span><h3 style="margin-top:8px">📍 Rider GPS</h3><div class="muted">GPS pings every 2 s → Pub/Sub → Dataflow (dedup, late data, windows) → bronze/silver.</div>
+<div style="margin:12px 0"><span class="btn">Start 60 s simulation</span></div><div class="muted">Lite mode: Pub/Sub → BigQuery subscription</div></div>
+<div class="card"><span class="tag t-batch">BATCH</span><h3 style="margin-top:8px">📄 Upload menu file</h3><div class="muted">CSV/JSON dropped into GCS → Eventarc → validated → bronze. Bad rows rejected with a reason.</div>
+<div style="margin:12px 0;border:2px dashed #c7d2fe;border-radius:8px;padding:14px;text-align:center;color:#5b6478">Drop a file or <b style="color:#1d3dbf">choose sample</b><br><span class="muted">partner_a_menus.csv · partner_b (broken) · partner_c.json</span></div>
+<div class="muted">Template: <span class="mono">restaurant_id,item_id,item_name,category,price_inr,…</span></div></div>
+<div class="card"><span class="tag t-batch">BATCH</span><h3 style="margin-top:8px">🌦 Weather API</h3><div class="muted">Hourly Open-Meteo pull for 7 cities → raw JSON archived in GCS → bronze.</div>
+<div style="margin:12px 0"><span class="btn">Fetch weather now</span></div><div class="muted">Next scheduled run: 14:00 IST</div></div>
+<div class="card" style="border-color:#f5c2c0;background:#fffafa"><h3>🧪 Inject bad data</h3><div class="muted">Adds faults to whatever you send next: wrong types, unknown city, future timestamps, duplicates, missing columns.</div>
+<div style="margin:14px 0;display:flex;align-items:center;gap:10px"><div style="width:44px;height:24px;border-radius:12px;background:#e76f51;position:relative"><div style="width:20px;height:20px;border-radius:50%;background:#fff;position:absolute;right:2px;top:2px"></div></div><b>ON</b> · 20% bad rows</div>
+<div style="margin-top:6px"><span class="btn sec">▶ Run batch now (silver → gold)</span></div></div>
+</div></div></div><div class="note">UI mockup · sample numbers, not live data</div></body></html>

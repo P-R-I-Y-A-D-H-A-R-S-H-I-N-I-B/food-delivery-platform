@@ -1,0 +1,34 @@
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#f4f6fa;color:#1c2333;font-size:14px;width:1440px;height:900px;overflow:hidden}
+.top{height:56px;background:#14213d;color:#fff;display:flex;align-items:center;padding:0 24px;gap:16px}
+.logo{font-weight:700;font-size:17px;letter-spacing:.2px}
+.logo span{color:#fca311}
+.top .spacer{flex:1}
+.chip{padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(255,255,255,.12)}
+.chip.lite{background:#2a9d8f}
+.chip.full{background:#e76f51}
+.chip.warn{background:#fca311;color:#14213d}
+.layout{display:flex;height:844px}
+.side{width:220px;background:#fff;border-right:1px solid #e3e7ef;padding:20px 12px}
+.side a{display:block;padding:10px 12px;border-radius:8px;color:#4a5568;text-decoration:none;margin-bottom:4px;font-weight:500}
+.side a.on{background:#eef2ff;color:#1d3dbf;font-weight:700}
+.side .foot{position:absolute;bottom:20px;width:196px;font-size:11px;color:#8a94a6;line-height:1.5}
+.main{flex:1;padding:24px 28px;overflow:hidden}
+h1{font-size:22px;margin-bottom:4px}
+.sub{color:#5b6478;margin-bottom:20px}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+.card{background:#fff;border:1px solid #e3e7ef;border-radius:12px;padding:16px 18px}
+.card h3{font-size:14px;margin-bottom:10px}
+.muted{color:#6b7488;font-size:12px}
+.tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700}
+.t-stream{background:#e0f2f1;color:#1b7a6e}.t-batch{background:#fff3dc;color:#a0620a}
+.t-ok{background:#e6f6ea;color:#1f7a35}.t-bad{background:#fdeaea;color:#b42318}.t-wait{background:#eef0f4;color:#5b6478}
+.btn{display:inline-block;padding:9px 14px;border-radius:8px;background:#1d3dbf;color:#fff;font-weight:600;font-size:13px}
+.btn.sec{background:#fff;color:#1d3dbf;border:1px solid #c7d2fe}
+.kpi .v{font-size:26px;font-weight:700;margin-top:4px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;color:#6b7488;font-weight:600;padding:8px 6px;border-bottom:1px solid #e3e7ef}
+td{padding:8px 6px;border-bottom:1px solid #f0f2f6}
+code,.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.note{position:absolute;right:16px;bottom:10px;font-size:11px;color:#9aa3b5}
