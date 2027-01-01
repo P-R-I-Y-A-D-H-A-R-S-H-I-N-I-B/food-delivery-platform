@@ -1,5 +1,5 @@
 [tool.pytest.ini_options]
-pythonpath = ["ingestion/file_loader", "ingestion/weather", "ingestion/payments_webhook", "generators", "tests"]
+pythonpath = ["ingestion/file_loader", "ingestion/weather", "ingestion/payments_webhook", "pipelines/rider_gps", "generators", "tests"]
 testpaths = ["tests"]
 
 [tool.ruff]

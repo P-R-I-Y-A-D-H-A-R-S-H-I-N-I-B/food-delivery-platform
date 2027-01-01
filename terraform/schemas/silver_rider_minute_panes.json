@@ -1,0 +1,18 @@
+[
+  {"name": "window_start", "type": "TIMESTAMP", "mode": "REQUIRED"},
+  {"name": "window_end", "type": "TIMESTAMP", "mode": "REQUIRED"},
+  {"name": "demo_session_id", "type": "STRING", "mode": "NULLABLE"},
+  {"name": "rider_id", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "city", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "pings", "type": "INT64", "mode": "REQUIRED"},
+  {"name": "avg_speed_kmh", "type": "FLOAT64", "mode": "REQUIRED"},
+  {"name": "distance_km", "type": "FLOAT64", "mode": "REQUIRED", "description": "Along the time-ordered track inside the minute."},
+  {"name": "first_ping_at", "type": "TIMESTAMP", "mode": "REQUIRED"},
+  {"name": "last_ping_at", "type": "TIMESTAMP", "mode": "REQUIRED"},
+  {"name": "last_lat", "type": "FLOAT64", "mode": "REQUIRED"},
+  {"name": "last_lon", "type": "FLOAT64", "mode": "REQUIRED"},
+  {"name": "last_status", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "pane_timing", "type": "STRING", "mode": "REQUIRED", "description": "ON_TIME = first result at the watermark; LATE = updated by late pings (accumulating)."},
+  {"name": "pane_index", "type": "INT64", "mode": "REQUIRED"},
+  {"name": "emitted_at", "type": "TIMESTAMP", "mode": "REQUIRED"}
+]

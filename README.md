@@ -4,7 +4,7 @@ An end-to-end data platform for a fictional food-delivery business. It ingests *
 (file drops, API pull, webhooks, database CDC, real-time events), validates them, and models them
 into bronze → silver → gold layers in BigQuery, with data-quality checks, monitoring and cost tracking.
 
-> Status: Phase 1 (foundation) ✅ · Phase 2 (file-drop ingestion) ✅ · Phase 3 (weather API pull + payment webhooks) ✅ · Phase 4 (real-time stream, Dataflow) next
+> Status: Phase 1 (foundation) ✅ · Phase 2 (file-drop ingestion) ✅ · Phase 3 (weather API pull + payment webhooks) ✅ · Phase 4 (real-time stream) ✅ built, Dataflow job OFF · Phase 5 (CDC) next
 
 ## Architecture (target)
 
@@ -180,3 +180,41 @@ Try it:
 python generators/payments.py --count 10 --bad 3 --resend 2 --session-id mytest
 ```
 Deploy: `scripts/create_webhook_secret.sh` (once) → `scripts/deploy_image.sh payments-webhook`.
+
+## Phase 4: real-time rider GPS stream (Apache Beam / Dataflow)
+
+```
+generator ─► Pub/Sub fd-rider-gps ─► fd-rider-gps-dataflow (subscription, keeps pings 1 day while the job is off)
+                                        │
+        Dataflow job (Beam, Streaming Engine, 1 worker), started/stopped on demand
+          ├─ parse + validate ─────────────── invalid ─► fd_ops.rejected_records (reason code)
+          ├─ dedup: Pub/Sub id_label + DeduplicatePerKey(event_id, 10 min)
+          ├─► fd_bronze.rider_gps_raw         every unique ping, even very late ones (late_beyond_window = true)
+          └─ 1-minute windows on DEVICE time per (session, rider)
+               result at the watermark (ON_TIME) + updates for pings ≤ 10 min late (LATE, accumulating)
+               ─► fd_silver.rider_minute_panes ─► view fd_silver.rider_minute (latest answer per minute)
+          BigQuery rows that fail to insert ─► fd_ops.rejected_records (BQ_WRITE_FAILED)
+```
+
+**Cost: the Dataflow job is OFF by default.** Dataflow's *pause* exists only for batch jobs
+([docs](https://docs.cloud.google.com/dataflow/docs/guides/pause-job)); a streaming job can only be drained or cancelled
+([docs](https://docs.cloud.google.com/dataflow/docs/guides/stopping-a-pipeline)). So everything is deployed except the
+job itself; the topic, subscription and tables cost nothing while idle.
+
+```bash
+scripts/dataflow_start.sh local      # free: DirectRunner on this laptop, real Pub/Sub + BigQuery, Ctrl-C to stop
+scripts/dataflow_start.sh dataflow   # billed: asks you to type "start"; 1 worker; auto-cancels after MAX_HOURS (2)
+scripts/dataflow_stop.sh             # drain: finish in-flight data, stop; unread pings wait in the subscription
+python generators/rider_gps_generator.py --riders 3 --seconds 60 --duplicates 5 --late 3 --too-late 2 --bad 3 --session-id t1
+```
+Safety nets: refuses to start a second job · max 1 worker · auto-cancel after `MAX_HOURS` ·
+alerts: **COST GUARD** (job running > 3 h), **LAGGING** (watermark > 10 min behind), **ERROR** logs.
+
+**Tested without spending anything** (Beam `TestStream`, DirectRunner; own CI job):
+duplicates dropped · invalid pings rejected with reasons · one row per rider-minute ·
+a ping 5 min late updates its minute (ON_TIME → LATE pane) · a ping 20 min late stays in bronze only ·
+two demo sessions never share a row. The tests were checked by breaking the code on purpose
+(removing dedup, shrinking the lateness): each break made a test fail.
+
+**Not verified yet (first real run):** the Dataflow launch itself, worker permissions on Pub/Sub/BigQuery,
+the auto-cancel service option on a streaming job, and the real cost per hour.

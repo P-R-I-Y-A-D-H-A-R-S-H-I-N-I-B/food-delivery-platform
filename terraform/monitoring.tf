@@ -215,3 +215,90 @@ resource "google_monitoring_alert_policy" "payments_backlog" {
 
   notification_channels = local.alert_channels
 }
+
+# ---- 7-9. Dataflow stream (only produce data while a job runs) --------------------------------
+resource "google_monitoring_alert_policy" "dataflow_running_long" {
+  count = var.alert_email != "" ? 1 : 0
+
+  display_name = "fd Dataflow COST GUARD: rider-gps job running > 3h"
+  combiner     = "OR"
+
+  conditions {
+    display_name = "job elapsed time > 3h"
+    condition_threshold {
+      filter          = "resource.type=\"dataflow_job\" AND resource.labels.job_name=monitoring.regex.full_match(\"${local.gps_job_prefix}.*\") AND metric.type=\"dataflow.googleapis.com/job/elapsed_time\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 10800
+      duration        = "0s"
+
+      aggregations {
+        alignment_period   = "300s"
+        per_series_aligner = "ALIGN_MAX"
+      }
+    }
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = "A rider-gps Dataflow job has been running for over 3 hours and is costing money. If the test is over, run `scripts/dataflow_stop.sh`."
+  }
+
+  notification_channels = local.alert_channels
+}
+
+resource "google_monitoring_alert_policy" "dataflow_lagging" {
+  count = var.alert_email != "" ? 1 : 0
+
+  display_name = "fd Dataflow rider-gps LAGGING (watermark > 10 min behind)"
+  combiner     = "OR"
+
+  conditions {
+    display_name = "data watermark age > 10 min for 10 min"
+    condition_threshold {
+      filter          = "resource.type=\"dataflow_job\" AND resource.labels.job_name=monitoring.regex.full_match(\"${local.gps_job_prefix}.*\") AND metric.type=\"dataflow.googleapis.com/job/data_watermark_age\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 600
+      duration        = "600s"
+
+      aggregations {
+        alignment_period   = "60s"
+        per_series_aligner = "ALIGN_MAX"
+      }
+    }
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = "The rider-gps stream is falling behind (or a stage is stuck). Check the job graph in the Dataflow console for the slow step and worker logs for errors."
+  }
+
+  notification_channels = local.alert_channels
+}
+
+resource "google_monitoring_alert_policy" "dataflow_errors" {
+  count = var.alert_email != "" ? 1 : 0
+
+  display_name = "fd Dataflow rider-gps ERROR"
+  combiner     = "OR"
+
+  conditions {
+    display_name = "ERROR log from a rider-gps job"
+    condition_matched_log {
+      filter = "resource.type=(\"dataflow_step\" OR \"dataflow_job\") AND resource.labels.job_name=~\"^${local.gps_job_prefix}\" AND severity>=ERROR"
+    }
+  }
+
+  alert_strategy {
+    notification_rate_limit {
+      period = "300s"
+    }
+    auto_close = "1800s"
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = "The rider-gps Dataflow job logged an ERROR. Check the job's worker logs; rows that BigQuery refused are in fd_ops.rejected_records (error_code BQ_WRITE_FAILED)."
+  }
+
+  notification_channels = local.alert_channels
+}

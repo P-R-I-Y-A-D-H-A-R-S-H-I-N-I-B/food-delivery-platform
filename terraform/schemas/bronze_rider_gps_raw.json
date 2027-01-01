@@ -1,0 +1,16 @@
+[
+  {"name": "event_id", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "rider_id", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "order_id", "type": "STRING", "mode": "NULLABLE"},
+  {"name": "city", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "lat", "type": "FLOAT64", "mode": "REQUIRED"},
+  {"name": "lon", "type": "FLOAT64", "mode": "REQUIRED"},
+  {"name": "speed_kmh", "type": "FLOAT64", "mode": "REQUIRED"},
+  {"name": "status", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "event_time", "type": "TIMESTAMP", "mode": "REQUIRED", "description": "Device time of the ping (event time used for windows)."},
+  {"name": "publish_time", "type": "TIMESTAMP", "mode": "REQUIRED", "description": "When Pub/Sub received it."},
+  {"name": "lag_seconds", "type": "FLOAT64", "mode": "REQUIRED", "description": "publish_time - event_time."},
+  {"name": "late_beyond_window", "type": "BOOL", "mode": "REQUIRED", "description": "TRUE: arrived more than 10 min late, so it is not in the silver minute windows."},
+  {"name": "demo_session_id", "type": "STRING", "mode": "NULLABLE"},
+  {"name": "_ingested_at", "type": "TIMESTAMP", "mode": "REQUIRED"}
+]
