@@ -4,7 +4,7 @@ An end-to-end data platform for a fictional food-delivery business. It ingests *
 (file drops, API pull, webhooks, database CDC, real-time events), validates them, and models them
 into bronze → silver → gold layers in BigQuery, with data-quality checks, monitoring and cost tracking.
 
-> Status: Phase 1 (foundation) ✅ · Phase 2 (file-drop ingestion) ✅ · Phase 3 (API pull + webhooks) next
+> Status: Phase 1 (foundation) ✅ · Phase 2 (file-drop ingestion) ✅ · Phase 3A (weather API pull) ✅ · Phase 3B (payment webhooks) next
 
 ## Architecture (target)
 
@@ -97,4 +97,46 @@ Try it:
 source ../env.sh
 python generators/menus.py --bad-pct 20 --format csv --upload --session-id mytest
 ```
-Deploy a new version: `scripts/deploy_image.sh file-loader`. Tests: `pytest -q` (45 tests, including retry/crash idempotency with in-memory GCS/BigQuery fakes).
+Deploy a new version: `scripts/deploy_image.sh file-loader`. Tests: `pytest -q` (retry/crash idempotency with in-memory GCS/BigQuery fakes).
+
+## Phase 3A: weather API pull (batch, incremental)
+
+```
+Cloud Scheduler (hourly, :05 UTC) ─► Cloud Run job fd-weather-ingest (runs, exits; no idle cost)
+   ├─ window  = (watermark + 1h) … last complete hour     watermark = MAX(window_end) of OK runs in fd_ops.load_run_log
+   ├─ Open-Meteo: 7 cities in ONE call; retries 429/5xx/timeouts with backoff + jitter, honours Retry-After
+   ├─ raw JSON  ─► gs://fd-archive/weather/window_end_date=…/<start>_<end>_<sha>.json   (replay source)
+   ├─ contract checks (location count/order, array lengths) ─► run FAILED, loudly
+   ├─ row checks (null, type, range, duplicate hour, out-of-window) ─► fd_ops.rejected_records
+   ├─ valid rows ─► fd_bronze.weather_raw   (partitioned by observed_hour, clustered by city)
+   └─ one row   ─► fd_ops.load_run_log (with window_start / window_end)
+```
+
+**Incremental + idempotent:**
+- missed runs are caught up automatically next hour (up to 7 days; a larger gap is logged as a WARNING and noted in the run log)
+- `run_id` and every load `job_id` are derived from the window, so Cloud Run retries and double scheduler fires reuse the same load (409 Conflict) instead of appending twice
+- the watermark only moves when the run-log row is written, after bronze, so a crash in between makes the retry redo the same window
+- a load job that failed earlier (wrote nothing, load jobs are atomic) is retried under a new job id instead of blocking forever
+
+**Alerts** (Cloud Monitoring → email), created before the job was scheduled:
+weather run FAILED · weather STALE (no OK run for 2h) · file loader ERROR/5xx.
+
+**Verified live (2027-01-01):**
+
+| run | trigger | result |
+|---|---|---|
+| first run (bootstrap) | scheduler | SUCCESS: 7 days × 7 cities = 1,176 rows, 1,176 distinct (city, hour) |
+| re-run in the same hour | manual | NO_NEW_DATA, nothing loaded |
+| backfill 2026-12-28 00–05 UTC, 3 times | manual | loaded once (42 rows) |
+| bad API URL | manual (alert test) | FAILED (HTTP 404, not retried), 1 run-log row across 3 attempts, ERROR logged for the FAILED alert |
+
+The live test found a real bug: `get_job()` without the job's location returned 404 after a 409 Conflict.
+It affected both services. Fixed, and the test fakes now require the location, like BigQuery does.
+
+Run it by hand / backfill:
+```bash
+gcloud run jobs execute fd-weather-ingest --region us-central1 --wait
+gcloud run jobs execute fd-weather-ingest --region us-central1 --wait \
+  --update-env-vars WINDOW_START=2026-12-28T00:00Z,WINDOW_END=2026-12-28T05:00Z   # this execution only
+```
+Deploy a new version: `scripts/deploy_image.sh weather`.
