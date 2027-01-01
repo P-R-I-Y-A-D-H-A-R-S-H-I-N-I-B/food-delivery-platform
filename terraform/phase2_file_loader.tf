@@ -2,7 +2,7 @@
 #   landing bucket --(object finalized)--> Eventarc --> Cloud Run fd-file-loader --> BigQuery bronze + ops
 
 variable "file_loader_image" {
-  description = "Container image for the file loader (set by scripts/deploy_file_loader.sh). Empty = don't deploy the service yet."
+  description = "Container image for the file loader (set by scripts/deploy_image.sh). Empty = don't deploy the service yet."
   type        = string
   default     = ""
 }

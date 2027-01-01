@@ -97,4 +97,4 @@ Try it:
 source ../env.sh
 python generators/menus.py --bad-pct 20 --format csv --upload --session-id mytest
 ```
-Deploy a new version: `scripts/deploy_file_loader.sh`. Tests: `pytest -q` (45 tests, including retry/crash idempotency with in-memory GCS/BigQuery fakes).
+Deploy a new version: `scripts/deploy_image.sh file-loader`. Tests: `pytest -q` (45 tests, including retry/crash idempotency with in-memory GCS/BigQuery fakes).

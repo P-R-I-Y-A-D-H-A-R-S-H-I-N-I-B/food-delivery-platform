@@ -14,5 +14,7 @@
   {"name": "rows_rejected", "type": "INT64", "mode": "NULLABLE"},
   {"name": "bytes_billed", "type": "INT64", "mode": "NULLABLE", "description": "BigQuery bytes billed by this run, for cost tracking."},
   {"name": "error_message", "type": "STRING", "mode": "NULLABLE"},
-  {"name": "triggered_by", "type": "STRING", "mode": "NULLABLE", "description": "eventarc | scheduler | manual | backfill."}
+  {"name": "triggered_by", "type": "STRING", "mode": "NULLABLE", "description": "eventarc | scheduler | manual | backfill."},
+  {"name": "window_start", "type": "TIMESTAMP", "mode": "NULLABLE", "description": "Incremental pulls: first hour/record time covered by this run (inclusive)."},
+  {"name": "window_end", "type": "TIMESTAMP", "mode": "NULLABLE", "description": "Incremental pulls: last hour covered (inclusive). MAX(window_end) of successful runs is the watermark."}
 ]

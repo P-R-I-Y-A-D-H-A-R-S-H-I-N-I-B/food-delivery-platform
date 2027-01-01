@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import itertools
+from datetime import datetime
 
 from google.api_core.exceptions import Conflict, NotFound, PreconditionFailed
 
@@ -126,11 +127,22 @@ class FakeJob:
             raise self.error
 
 
+class FakeQueryJob:
+    def __init__(self, rows, total_bytes_billed):
+        self._rows = rows
+        self.total_bytes_billed = total_bytes_billed
+
+    def result(self):
+        return self._rows
+
+
 class FakeBq:
     def __init__(self):
         self.rows: dict[str, list[dict]] = {}
         self.jobs: dict[str, FakeJob] = {}
-        self.fail_next_load_on: dict[str, Exception] = {}  # table suffix → error to raise once
+        self.fail_next_load_on: dict[str, Exception] = {}  # table suffix → error to raise once (job not created)
+        self.fail_job_on: dict[str, Exception] = {}  # table suffix → job is created but FAILS once (writes nothing)
+        self.queries: list[tuple[str, object]] = []
 
     def get_table(self, ref):
         return _Table()
@@ -142,9 +154,25 @@ class FakeBq:
             if table.endswith(suffix):
                 del self.fail_next_load_on[suffix]
                 raise error
+        for suffix, error in list(self.fail_job_on.items()):
+            if table.endswith(suffix):
+                del self.fail_job_on[suffix]
+                self.jobs[job_id] = FakeJob(error)
+                return self.jobs[job_id]
         self.rows.setdefault(table.split(".", 1)[1], []).extend(rows)
         self.jobs[job_id] = FakeJob()
         return self.jobs[job_id]
+
+    def query(self, sql, job_config=None):
+        """Supports only the weather watermark query."""
+        self.queries.append((sql, job_config))
+        params = {p.name: p.value for p in job_config.query_parameters}
+        if "MAX(window_end)" not in sql:
+            raise NotImplementedError(sql)
+        ends = [datetime.fromisoformat(r["window_end"]) for r in self.table("fd_ops.load_run_log")
+                if r["pipeline"] == params["pipeline"] and r["status"] in ("SUCCESS", "PARTIAL")
+                and r.get("window_end")]
+        return FakeQueryJob([{"watermark": max(ends) if ends else None}], 10 * 1024 * 1024)
 
     def get_job(self, job_id):
         return self.jobs[job_id]

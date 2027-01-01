@@ -1,4 +1,4 @@
-# Built by scripts/deploy_file_loader.sh with the least-privilege fd-cloudbuild service account.
+# Built by scripts/deploy_image.sh with the least-privilege fd-cloudbuild service account.
 steps:
   - name: gcr.io/cloud-builders/docker
     args: ["build", "-t", "${_IMAGE}", "."]
