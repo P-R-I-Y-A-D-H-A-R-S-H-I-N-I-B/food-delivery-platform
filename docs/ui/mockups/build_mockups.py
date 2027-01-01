@@ -1,4 +1,5 @@
 import pathlib
+
 OUT = pathlib.Path(__file__).resolve().parent
 NAV = [("01-start","Start"),("02-send-data","Send data"),("03-pipeline-tracker","Pipeline tracker"),("04-data-quality","Data quality"),("05-dashboard","My dashboard")]
 def page(slug, title, body, mode="lite"):
