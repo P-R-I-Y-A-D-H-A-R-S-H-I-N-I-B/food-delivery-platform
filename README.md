@@ -4,7 +4,7 @@ An end-to-end data platform for a fictional food-delivery business. It ingests *
 (file drops, API pull, webhooks, database CDC, real-time events), validates them, and models them
 into bronze → silver → gold layers in BigQuery, with data-quality checks, monitoring and cost tracking.
 
-> Status: Phase 1 (foundation) ✅ · Phase 2 (file-drop ingestion) ✅ · Phase 3A (weather API pull) ✅ · Phase 3B (payment webhooks) next
+> Status: Phase 1 (foundation) ✅ · Phase 2 (file-drop ingestion) ✅ · Phase 3 (weather API pull + payment webhooks) ✅ · Phase 4 (real-time stream, Dataflow) next
 
 ## Architecture (target)
 
@@ -140,3 +140,43 @@ gcloud run jobs execute fd-weather-ingest --region us-central1 --wait \
   --update-env-vars WINDOW_START=2026-12-28T00:00Z,WINDOW_END=2026-12-28T05:00Z   # this execution only
 ```
 Deploy a new version: `scripts/deploy_image.sh weather`.
+
+## Phase 3B: payment webhooks (streaming)
+
+```
+payment provider ─► POST /webhooks/payments   Cloud Run fd-payments-webhook (public, scales 0–2)
+                      ├─ body > 64 KB                         ─► 413
+                      ├─ HMAC signature missing/wrong/stale   ─► 401  (nothing stored)
+                      ├─ signed but invalid event             ─► 200 "rejected" + fd_ops.rejected_records
+                      └─ valid ─► Pub/Sub fd-payments (ack) ─► 200 "accepted"      publish failed ─► 503, provider retries
+                                     │ BigQuery subscription (no consumer code)
+                                     ├─► fd_bronze.payments_raw     every delivery, duplicates included
+                                     └─► fd-payments-dlq            after 5 failed writes, held 7 days
+                      fd_silver.payments (view): one row per event_id, `deliveries` = how many times it arrived
+```
+
+**Security:** signature = HMAC-SHA256 over `"<timestamp>.<body>"` (header `X-FD-Signature: t=…,v1=…`),
+5-minute replay window, constant-time compare, several secrets accepted at once for rotation.
+The secret lives in Secret Manager; `scripts/create_webhook_secret.sh` generates it straight into Secret Manager,
+so it is never printed, written to disk, or stored in Terraform state.
+
+**No silent loss:** the webhook answers 2xx only after Pub/Sub acknowledged the event (or the reject was stored).
+**Alerts:** webhook ERROR/5xx · dead letters present · subscription backlog > 15 min.
+
+**Verified live (2027-01-01)**, `python generators/payments.py --count 10 --bad 7 --resend 3 --bad-signature 2`:
+
+| sent | HTTP | stored |
+|---|---|---|
+| 10 valid | 200 accepted | bronze 13 rows (10 + 3 resends) → silver 10 rows, 3 with `deliveries = 2` |
+| 3 resends of valid events | 200 accepted | deduplicated in silver |
+| 7 invalid (one per fault type) | 200 rejected | 7 rows in `fd_ops.rejected_records` with reason codes |
+| 2 forged signatures | 401 | nothing |
+| 1 non-JSON message published straight to the topic | – | dead-lettered after 5 attempts with the error attached |
+
+Accepted requests took 52 ms (p50); the first request after a cold start took 294 ms.
+
+Try it:
+```bash
+python generators/payments.py --count 10 --bad 3 --resend 2 --session-id mytest
+```
+Deploy: `scripts/create_webhook_secret.sh` (once) → `scripts/deploy_image.sh payments-webhook`.
