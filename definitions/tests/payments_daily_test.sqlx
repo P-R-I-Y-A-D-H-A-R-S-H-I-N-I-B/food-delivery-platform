@@ -1,0 +1,18 @@
+config {
+  type: "test",
+  dataset: "payments_daily"
+}
+
+-- 2 succeeded (one later refunded), 1 failed → success_rate 2/3; net = 500 + 300 - 300 = 500.
+-- A NULL created_at (unparseable) is excluded here and caught by the reconciliation check instead.
+input "payments" {
+  SELECT "payment.succeeded" AS event_type, "s1" AS demo_session_id, TIMESTAMP "2027-01-01 06:00:00+00" AS created_at, "upi" AS method, 50000 AS amount_paise, 1 AS deliveries, TIMESTAMP "2027-01-01 06:00:01+00" AS received_at UNION ALL
+  SELECT "payment.succeeded", "s1", TIMESTAMP "2027-01-01 07:00:00+00", "upi", 30000, 2, TIMESTAMP "2027-01-01 07:00:01+00" UNION ALL
+  SELECT "payment.failed",    "s1", TIMESTAMP "2027-01-01 08:00:00+00", "upi", 20000, 1, TIMESTAMP "2027-01-01 08:00:01+00" UNION ALL
+  SELECT "refund.created",    "s1", TIMESTAMP "2027-01-01 09:00:00+00", "upi", 30000, 1, TIMESTAMP "2027-01-01 09:00:01+00" UNION ALL
+  SELECT "payment.succeeded", "s1", CAST(NULL AS TIMESTAMP),             "upi", 99900, 1, TIMESTAMP "2027-01-01 09:30:00+00"
+}
+
+SELECT DATE "2027-01-01" AS day, "s1" AS demo_session_id, "upi" AS method, 2 AS payments_succeeded, 1 AS payments_failed,
+       1 AS refunds, 2 / 3 AS success_rate, 800.0 AS collected_inr, 300.0 AS refunded_inr, 500.0 AS net_inr,
+       1 AS events_delivered_more_than_once, TIMESTAMP "2027-01-01 09:00:01+00" AS last_received_at

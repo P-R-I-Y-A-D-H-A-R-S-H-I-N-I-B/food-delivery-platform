@@ -19,17 +19,7 @@ CDC_ADDR_RE='^(google_sql_database_instance\.app|google_sql_database\.app|random
 tf_apply_flags() {
   printf 'cdc_enabled        = %s\ncdc_stream_enabled = %s\n' "$1" "$2" > "$TF/cdc.auto.tfvars"
   terraform -chdir="$TF" plan -input=false -out=cdc.tfplan -no-color > "$TF/cdc.plan.log"
-  terraform -chdir="$TF" show -json cdc.tfplan | python -c '
-import json, re, sys
-allowed = re.compile(sys.argv[1])
-changes = [(r["address"], r["change"]["actions"]) for r in json.load(sys.stdin).get("resource_changes", [])
-           if r["change"]["actions"] not in (["no-op"], ["read"])]
-bad = [c for c in changes if not allowed.match(c[0])]
-for addr, act in changes:
-    print(f"    {\"/\".join(act):>15}  {addr}")
-if bad:
-    sys.exit(f"ABORT: plan touches non-CDC resources: {bad}. Fix the drift first (terraform plan).")
-' "$CDC_ADDR_RE"
+  terraform -chdir="$TF" show -json cdc.tfplan | python "$ROOT/scripts/tf_gate.py" "$CDC_ADDR_RE"
   if ! terraform -chdir="$TF" apply -input=false -no-color cdc.tfplan > "$TF/cdc.apply.log" 2>&1; then
     tail -30 "$TF/cdc.apply.log" >&2; echo "ABORT: terraform apply failed (full log: terraform/cdc.apply.log)" >&2; exit 1
   fi

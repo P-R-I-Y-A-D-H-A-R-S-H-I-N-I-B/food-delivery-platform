@@ -1,0 +1,47 @@
+config {
+  type: "table",
+  tags: ["daily"],
+  description: "Ops view for the dashboard: runs, outcomes, rows, rejects and BigQuery bytes per pipeline per day (India time).",
+  bigquery: { partitionBy: "day", clusterBy: ["pipeline"] },
+  assertions: {
+    uniqueKey: ["day", "pipeline"],
+    rowConditions: ["runs = runs_success + runs_partial + runs_failed + runs_other"]
+  }
+}
+
+WITH runs AS (
+  SELECT
+    DATE(started_at, "${constants.TZ}") AS day, pipeline,
+    COUNT(*) AS runs,
+    COUNTIF(status = "SUCCESS") AS runs_success,
+    COUNTIF(status = "PARTIAL") AS runs_partial,
+    COUNTIF(status = "FAILED") AS runs_failed,
+    COUNTIF(status NOT IN ("SUCCESS", "PARTIAL", "FAILED")) AS runs_other,
+    SUM(rows_loaded) AS rows_loaded,
+    SUM(rows_rejected) AS rows_rejected_in_runs,
+    SUM(bytes_billed) AS bytes_billed,
+    MAX(IF(status IN ("SUCCESS", "PARTIAL"), finished_at, NULL)) AS last_good_run_at,
+    ROUND(AVG(TIMESTAMP_DIFF(finished_at, started_at, MILLISECOND)) / 1000, 1) AS avg_run_seconds
+  FROM ${ref("fd_ops", "load_run_log")}
+  GROUP BY day, pipeline
+),
+rejects AS (
+  SELECT DATE(rejected_at, "${constants.TZ}") AS day, pipeline, COUNT(*) AS rejected_records
+  FROM ${ref("fd_ops", "rejected_records")}
+  GROUP BY day, pipeline
+)
+SELECT
+  COALESCE(r.day, j.day) AS day,
+  COALESCE(r.pipeline, j.pipeline) AS pipeline,
+  IFNULL(r.runs, 0) AS runs,
+  IFNULL(r.runs_success, 0) AS runs_success,
+  IFNULL(r.runs_partial, 0) AS runs_partial,
+  IFNULL(r.runs_failed, 0) AS runs_failed,
+  IFNULL(r.runs_other, 0) AS runs_other,
+  IFNULL(r.rows_loaded, 0) AS rows_loaded,
+  IFNULL(j.rejected_records, 0) AS rejected_records,
+  IFNULL(r.bytes_billed, 0) AS bytes_billed,
+  r.last_good_run_at,
+  r.avg_run_seconds
+FROM runs r
+FULL OUTER JOIN rejects j ON r.day = j.day AND r.pipeline = j.pipeline

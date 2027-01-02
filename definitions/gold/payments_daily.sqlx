@@ -1,0 +1,29 @@
+config {
+  type: "table",
+  tags: ["daily"],
+  description: "Daily payment KPIs per payment method (India time). Amounts in INR. success_rate = succeeded / (succeeded + failed).",
+  bigquery: { partitionBy: "day", clusterBy: ["demo_session_id", "method"] },
+  assertions: {
+    uniqueKey: ["day", "demo_session_id", "method"],
+    rowConditions: ["success_rate IS NULL OR success_rate BETWEEN 0 AND 1", "refunded_inr >= 0"]
+  }
+}
+
+SELECT
+  DATE(created_at, "${constants.TZ}") AS day,
+  demo_session_id,
+  method,
+  COUNTIF(event_type = "payment.succeeded") AS payments_succeeded,
+  COUNTIF(event_type = "payment.failed") AS payments_failed,
+  COUNTIF(event_type = "refund.created") AS refunds,
+  SAFE_DIVIDE(COUNTIF(event_type = "payment.succeeded"),
+              COUNTIF(event_type IN ("payment.succeeded", "payment.failed"))) AS success_rate,
+  SUM(IF(event_type = "payment.succeeded", amount_paise, 0)) / 100 AS collected_inr,
+  SUM(IF(event_type = "refund.created", amount_paise, 0)) / 100 AS refunded_inr,
+  (SUM(IF(event_type = "payment.succeeded", amount_paise, 0))
+   - SUM(IF(event_type = "refund.created", amount_paise, 0))) / 100 AS net_inr,
+  COUNTIF(deliveries > 1) AS events_delivered_more_than_once,
+  MAX(received_at) AS last_received_at  -- snapshot marker: reconciliation compares silver only up to here
+FROM ${ref("fd_silver", "payments")}
+WHERE created_at IS NOT NULL
+GROUP BY day, demo_session_id, method

@@ -1,0 +1,30 @@
+config {
+  type: "table",
+  tags: ["orders"],
+  description: "Orders per day and restaurant city (India time) next to that day's weather: does rain change demand? Needs Phase 5 CDC data, so it only runs when the workflow includes the `orders` tag.",
+  bigquery: { partitionBy: "day", clusterBy: ["city"] },
+  assertions: {
+    uniqueKey: ["day", "city"],
+    rowConditions: ["orders = delivered + cancelled + in_progress"]
+  }
+}
+
+WITH o AS (
+  SELECT DATE(o.placed_at, "${constants.TZ}") AS day, r.city, o.status, o.amount_paise
+  FROM ${ref("fd_silver", "orders_current")} o
+  JOIN ${ref("fd_silver", "restaurants_current")} r USING (restaurant_id)
+)
+SELECT
+  o.day, o.city,
+  COUNT(*) AS orders,
+  COUNTIF(status = "DELIVERED") AS delivered,
+  COUNTIF(status = "CANCELLED") AS cancelled,
+  COUNTIF(status NOT IN ("DELIVERED", "CANCELLED")) AS in_progress,
+  SUM(IF(status = "DELIVERED", amount_paise, 0)) / 100 AS delivered_gmv_inr,
+  ROUND(AVG(amount_paise) / 100, 2) AS avg_order_inr,
+  ANY_VALUE(w.is_rainy_day) AS is_rainy_day,
+  ANY_VALUE(w.rainy_hours) AS rainy_hours,
+  ANY_VALUE(w.temp_avg_c) AS temp_avg_c
+FROM o
+LEFT JOIN ${ref("weather_daily_city")} w ON w.day = o.day AND w.city = o.city
+GROUP BY o.day, o.city

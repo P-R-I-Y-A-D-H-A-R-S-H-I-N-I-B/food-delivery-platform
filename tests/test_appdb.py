@@ -54,9 +54,9 @@ def test_change_sql_is_parameterised():
     ins = model.seed(random.Random(1), NOW)[0]
     sql, params = ins.sql()
     assert sql.count("%s") == len(params) == len(model.COLUMNS[ins.table])
-    up = model.Change("UPDATE", "orders", "O0000001", {"status": "ACCEPTED", "updated_at": NOW})
+    up = model.Change("UPDATE", "orders", "O-0000001", {"status": "ACCEPTED", "updated_at": NOW})
     assert up.sql() == ("UPDATE app.orders SET status = %s, updated_at = %s WHERE order_id = %s",
-                        ("ACCEPTED", NOW, "O0000001"))
+                        ("ACCEPTED", NOW, "O-0000001"))
     assert model.Change("DELETE", "orders", "O1", {}).sql() == ("DELETE FROM app.orders WHERE order_id = %s", ("O1",))
 
 
@@ -165,3 +165,11 @@ def test_views_render_fully():
     scd2 = next(v for v in views if "customers_scd2" in v)
     assert "email_sha256" in scd2 and "\n    email,\n" not in scd2          # raw email not exposed in silver
     assert "change_type != 'UPDATE-DELETE'" in scd2
+
+
+def test_order_ids_match_the_payments_webhook_format():
+    from webhook_app.validation import ORDER_ID_RE
+
+    db = seeded_db()
+    model.simulate_round(db, random.Random(2), NOW)
+    assert db.orders and all(ORDER_ID_RE.match(k) for k in db.orders)

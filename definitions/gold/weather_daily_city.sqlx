@@ -1,0 +1,23 @@
+config {
+  type: "table",
+  tags: ["daily"],
+  description: "Daily weather per city (India time): the context for order demand.",
+  bigquery: { partitionBy: "day", clusterBy: ["city"] },
+  assertions: {
+    uniqueKey: ["day", "city"],
+    rowConditions: ["hours_observed BETWEEN 1 AND 24", "rainy_hours <= hours_observed", "temp_min_c <= temp_max_c"]
+  }
+}
+
+SELECT
+  DATE(observed_hour, "${constants.TZ}") AS day,
+  city,
+  COUNT(*) AS hours_observed,
+  ROUND(AVG(temperature_c), 1) AS temp_avg_c,
+  MIN(temperature_c) AS temp_min_c,
+  MAX(temperature_c) AS temp_max_c,
+  ROUND(SUM(precipitation_mm), 1) AS precipitation_mm,
+  COUNTIF(precipitation_mm >= 0.1) AS rainy_hours,
+  COUNTIF(precipitation_mm >= 0.1) > 0 AS is_rainy_day
+FROM ${ref("fd_silver", "weather_hourly")}
+GROUP BY day, city

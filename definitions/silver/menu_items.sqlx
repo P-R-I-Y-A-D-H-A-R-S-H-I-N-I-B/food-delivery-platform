@@ -1,0 +1,20 @@
+config {
+  type: "table",
+  schema: "fd_silver",
+  tags: ["daily"],
+  description: "Latest version of every menu item per demo session (menu files can be re-sent with changes).",
+  bigquery: { clusterBy: ["demo_session_id", "restaurant_id"] },
+  assertions: {
+    uniqueKey: ["demo_session_id", "restaurant_id", "item_id"],
+    nonNull: ["restaurant_id", "item_id", "price_inr"],
+    rowConditions: ["price_inr > 0"]
+  }
+}
+
+SELECT
+  demo_session_id, restaurant_id, restaurant_name, city, item_id, item_name, category,
+  price_inr, is_veg, is_available, updated_at, _ingested_at AS loaded_at
+FROM ${ref("fd_bronze", "menus_raw")}
+QUALIFY ROW_NUMBER() OVER (
+  PARTITION BY demo_session_id, restaurant_id, item_id
+  ORDER BY updated_at DESC, _ingested_at DESC, _source_row_number DESC) = 1

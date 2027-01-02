@@ -49,3 +49,14 @@ jobs:
         run: pip install -r pipelines/rider_gps/requirements.txt pytest
       - name: test
         run: pytest -q tests/test_rider_gps.py tests/test_rider_gps_generator.py
+
+  dataform:
+    name: dataform compile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: compile (no credentials; fails on any compilation error)
+        run: npx -y @dataform/cli@3.4.0 compile --default-database ci-compile-only

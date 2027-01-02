@@ -1,0 +1,21 @@
+config {
+  type: "assertion",
+  tags: ["daily"],
+  dependencies: ["reconcile"],
+  description: "Fails the workflow (→ Dataform FAILED alert email) when the latest reconciliation run has an ERROR-severity mismatch."
+}
+
+WITH latest AS (
+  SELECT run_id
+  FROM ${ref("fd_ops", "dq_results")}
+  WHERE checked_at >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 1 DAY)
+    AND check_type = "reconciliation"
+  ORDER BY checked_at DESC
+  LIMIT 1
+)
+SELECT table_name, check_name, details
+FROM ${ref("fd_ops", "dq_results")}
+WHERE checked_at >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 1 DAY)
+  AND run_id = (SELECT run_id FROM latest)
+  AND status = "FAIL"
+  AND severity = "ERROR"

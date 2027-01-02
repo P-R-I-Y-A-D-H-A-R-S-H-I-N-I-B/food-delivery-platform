@@ -4,7 +4,7 @@ An end-to-end data platform for a fictional food-delivery business. It ingests *
 (file drops, API pull, webhooks, database CDC, real-time events), validates them, and models them
 into bronze → silver → gold layers in BigQuery, with data-quality checks, monitoring and cost tracking.
 
-> Status: Phase 1 (foundation) ✅ · Phase 2 (file-drop ingestion) ✅ · Phase 3 (weather API pull + payment webhooks) ✅ · Phase 4 (real-time stream) ✅ built, Dataflow job OFF · Phase 5 (database CDC) ✅ built, on demand (nothing running) · Phase 6 (gold models) next
+> Status: Phase 1 (foundation) ✅ · Phase 2 (file-drop ingestion) ✅ · Phase 3 (weather API pull + payment webhooks) ✅ · Phase 4 (real-time stream) ✅ built, Dataflow job OFF · Phase 5 (database CDC) ✅ built, on demand (nothing running) · Phase 6 (Dataform gold + reconciliation) ✅ built, schedule waits for the GitHub token · Phase 7 (observability, PII, cost) next
 
 ## Architecture (target)
 
@@ -32,6 +32,9 @@ terraform/      infrastructure as code (APIs, buckets, datasets, ops tables, ser
   schemas/      BigQuery schemas for the ops tables
 docs/           design notes and decisions
   ui/           demo app UI mockups (HTML) and screenshots
+definitions/    Dataform (Phase 6): sources, silver cleanup, gold models, reconciliation, unit tests
+includes/       Dataform shared constants (business time zone)
+workflow_settings.yaml  Dataform project settings (project ID injected at compile time, never committed)
 cdc/            Phase 5 app-database simulator, Datastream setup, silver views (sql/), DB-vs-BigQuery verify
 .github/        CI (terraform fmt + validate)
 ```
@@ -270,3 +273,56 @@ purpose (4 breaks, each made a test fail).
 **Not verified yet (first real run):** the BigQuery table names Datastream uses with a single target dataset (the
 views discover them instead of assuming), how backfill rows are ordered against later changes, whether append-only
 mode avoids BigQuery CDC merge charges, and the real cost of one test.
+
+## Phase 6: gold models with Dataform (+ reconciliation and data-quality gates)
+
+```
+bronze ──► silver (Dataform)                       ──► gold (Dataform)                          ──► Looker Studio
+weather_raw ─► weather_hourly (latest load wins)  ─► weather_daily_city (India-time days, rain)
+menus_raw   ─► menu_items (latest item version)   ─► restaurant_menu_summary
+silver.payments (view, Phase 3B)                   ─► payments_daily (success rate, collected, refunds, net)
+ops.load_run_log + rejected_records                ─► pipeline_health_daily (runs, failures, rejects, bytes)
+silver.orders_current + restaurants_current (CDC)  ─► orders_daily_city (orders vs rain)        [tag: orders]
+  + silver.payments                                ─► order_payment_status (paid/unpaid/mismatch) [tag: orders]
+                                  reconcile ─► fd_ops.dq_results ─► assertion reconcile_passed (fails the run)
+```
+
+- **Schedule:** Dataform in GCP reads this repo's `main` branch. It compiles at 01:00 IST and runs the `daily` tag
+  at 02:30 IST as its own service account `fd-dataform` (reads bronze/ops, writes silver/gold/assertions, and
+  may only *append* to `dq_results` among the ops tables). The `orders` models are built and compiled but stay
+  off until the first Phase 5 CDC test; after it, add `"orders"` to `dataform_tags`.
+- **Data-quality gates:** 17 assertions (unique keys, not-null, value ranges such as `temp_min ≤ temp_max`,
+  `success_rate ∈ [0,1]`, `runs = success + partial + failed + other`). A failing assertion fails the run.
+- **Reconciliation:** every run writes bronze → silver → gold row counts to `fd_ops.dq_results`. Each comparison
+  stops at the snapshot the downstream model read, so a weather load arriving mid-run can't cause a false
+  mismatch. Any ERROR-level mismatch fails the run → **Dataform FAILED** alert email.
+- **Unit tests:** 2 Dataform tests with fixed inputs. One covers the India-time day boundary (18:30 UTC = next
+  day); the other covers success rate / refunds / net and unparseable timestamps. They run with
+  `dataform run --run-tests`, and CI compiles the project on every push.
+- **Alerts:** **FAILED/CANCELED** run (log filter from the Dataform docs) and **STALE** (no successful run for 25 h).
+
+**Measured (first run, 2027-01-02, from the laptop CLI against real data):**
+
+| check | expected | actual |
+|---|---|---|
+| weather: silver rows = distinct (city, hour) in bronze | 1316 | 1316 (bronze holds 1358 rows: 42 re-loaded duplicates removed) |
+| weather: gold hours_observed = silver rows | 1316 | 1316 |
+| menus: silver = distinct bronze keys / gold items = silver | 39 / 39 | 39 / 39 |
+| payments: gold events = silver events; unparseable timestamps | 11 / 0 | 11 / 0 |
+
+- **Negative test:** one duplicate row planted in silver. Both weather checks turned FAIL
+  (`expected=1316 actual=1317`) and the run exited 1. A rebuild restored 7/7 PASS.
+- **Unit-test check:** switching the business time zone to UTC made the weather unit test fail.
+- **Cost:** 38 BigQuery jobs, 350 MiB billed per run, almost all of it BigQuery's 10 MiB minimum per query.
+  Daily that's ≈ 10 GiB/month, inside the 1 TiB/month free query tier. Measured from `INFORMATION_SCHEMA.JOBS`
+  by job label.
+
+```bash
+scripts/dataform_connect_github.sh   # once: store a fine-grained GitHub token (this repo only), turn on the schedule
+scripts/dataform_run.sh              # run in GCP now (same code, account and tags as the schedule)
+scripts/dataform_run.sh daily orders # after a CDC test: include the order models
+```
+Dashboard: [docs/dashboard.md](docs/dashboard.md) (Looker Studio click-through; charts read gold only).
+
+**Not verified yet:** the GCP side (repository ↔ GitHub link, release compile, workflow run as `fd-dataform`,
+the FAILED/STALE alerts firing). These need the GitHub token; `scripts/dataform_run.sh` is the first test.

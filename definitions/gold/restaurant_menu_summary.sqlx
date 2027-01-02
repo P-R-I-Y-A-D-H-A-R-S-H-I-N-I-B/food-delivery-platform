@@ -1,0 +1,25 @@
+config {
+  type: "table",
+  tags: ["daily"],
+  description: "One row per restaurant (per demo session): menu size, veg share, price range, availability.",
+  bigquery: { clusterBy: ["demo_session_id", "city"] },
+  assertions: {
+    uniqueKey: ["demo_session_id", "restaurant_id"],
+    rowConditions: ["items_available <= items", "veg_share BETWEEN 0 AND 1"]
+  }
+}
+
+SELECT
+  demo_session_id,
+  restaurant_id,
+  ANY_VALUE(restaurant_name) AS restaurant_name,
+  ANY_VALUE(city) AS city,
+  COUNT(*) AS items,
+  COUNTIF(is_available) AS items_available,
+  ROUND(SAFE_DIVIDE(COUNTIF(is_veg), COUNT(*)), 3) AS veg_share,
+  MIN(price_inr) AS price_min_inr,
+  ROUND(AVG(price_inr), 2) AS price_avg_inr,
+  MAX(price_inr) AS price_max_inr,
+  MAX(updated_at) AS menu_updated_at
+FROM ${ref("fd_silver", "menu_items")}
+GROUP BY demo_session_id, restaurant_id

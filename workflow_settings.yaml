@@ -1,0 +1,8 @@
+# Dataform project (Phase 6): silver cleanup + gold business models + reconciliation.
+# defaultProject is a placeholder on purpose: the real project is injected at compile time by the Dataform
+# release config (terraform/phase6_dataform.tf) or by `--default-database` locally, so it is never committed.
+defaultProject: your-gcp-project
+defaultLocation: us-central1
+defaultDataset: fd_gold
+defaultAssertionDataset: fd_assertions
+dataformCoreVersion: 3.4.0

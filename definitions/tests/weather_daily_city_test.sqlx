@@ -1,0 +1,15 @@
+config {
+  type: "test",
+  dataset: "weather_daily_city"
+}
+
+-- 18:30 UTC is already the next day in India: the day boundary must follow Asia/Kolkata, not UTC.
+input "weather_hourly" {
+  SELECT "Chennai" AS city, TIMESTAMP "2027-01-01 10:00:00+00" AS observed_hour, 24.0 AS temperature_c, 0.0 AS precipitation_mm UNION ALL
+  SELECT "Chennai", TIMESTAMP "2027-01-01 11:00:00+00", 28.0, 0.5 UNION ALL
+  SELECT "Chennai", TIMESTAMP "2027-01-01 18:30:00+00", 20.0, 0.05
+}
+
+SELECT DATE "2027-01-01" AS day, "Chennai" AS city, 2 AS hours_observed, 26.0 AS temp_avg_c, 24.0 AS temp_min_c,
+       28.0 AS temp_max_c, 0.5 AS precipitation_mm, 1 AS rainy_hours, TRUE AS is_rainy_day UNION ALL
+SELECT DATE "2027-01-02", "Chennai", 1, 20.0, 20.0, 20.0, 0.1, 0, FALSE

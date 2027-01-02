@@ -170,7 +170,7 @@ def seed(rng: random.Random, now: datetime, n_customers: int = 20, n_restaurants
 
 
 def _new_order(rng: random.Random, i: int, n_customers: int, n_restaurants: int, now: datetime) -> Change:
-    oid = f"O{i:07d}"
+    oid = f"O-{i:07d}"  # same format the payments webhook accepts (^O-\d{4,10}$), so payments join to orders
     return Change("INSERT", "orders", oid, {
         "order_id": oid, "customer_id": f"C{rng.randint(1, n_customers):05d}",
         "restaurant_id": f"R{rng.randint(1, n_restaurants):04d}", "status": "PLACED",
@@ -218,7 +218,7 @@ def simulate_round(db: Db, rng: random.Random, now: datetime) -> list[Change]:
 
     n_customers = len(db.customers)
     n_restaurants = len(db.restaurants)
-    next_id = max((int(k[1:]) for k in db.orders), default=0) + 1
+    next_id = max((int(k[2:]) for k in db.orders), default=0) + 1
     for i in range(next_id, next_id + 5):
         t += timedelta(milliseconds=10)
         do(_new_order(rng, i, n_customers, n_restaurants, t))

@@ -28,3 +28,7 @@ service-account*.json
 
 # Phase 5 CDC run logs (may name the instance)
 terraform/cdc.*.log
+
+# Dataform CLI local credentials (names the project)
+.df-credentials.json
+node_modules/

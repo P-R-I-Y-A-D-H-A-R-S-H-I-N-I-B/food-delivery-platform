@@ -1,0 +1,6 @@
+config {
+  type: "declaration",
+  schema: "fd_silver",
+  name: "orders_current"
+}
+// Created by Phase 5 (cdc/appdb/cli.py views) only after a CDC test has run: used by the "orders" tag only.

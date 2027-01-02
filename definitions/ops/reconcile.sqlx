@@ -1,0 +1,57 @@
+config {
+  type: "operations",
+  tags: ["daily"],
+  hasOutput: false,
+  description: "Row-count reconciliation bronze → silver → gold, written to fd_ops.dq_results (one run_id per run). Each comparison cuts the upstream off at the snapshot the downstream model saw, so data arriving mid-run cannot cause a false failure."
+}
+
+DECLARE run_id STRING DEFAULT GENERATE_UUID();
+
+INSERT INTO ${ref("fd_ops", "dq_results")}
+  (check_id, run_id, demo_session_id, layer, table_name, check_name, check_type, severity, status,
+   failed_rows, total_rows, threshold, details, checked_at)
+WITH
+weather_cut AS (SELECT MAX(loaded_at) AS t FROM ${ref("fd_silver", "weather_hourly")}),
+menu_cut AS (SELECT MAX(loaded_at) AS t FROM ${ref("fd_silver", "menu_items")}),
+pay_cut AS (SELECT MAX(last_received_at) AS t FROM ${ref("payments_daily")}),
+checks AS (
+  SELECT "silver" AS layer, "fd_silver.weather_hourly" AS table_name,
+         "weather: silver rows = distinct (city, hour) in bronze" AS check_name, "ERROR" AS severity,
+         (SELECT COUNT(DISTINCT FORMAT("%s|%t", city, observed_hour)) FROM ${ref("fd_bronze", "weather_raw")}
+           WHERE _ingested_at <= (SELECT t FROM weather_cut)) AS expected,
+         (SELECT COUNT(*) FROM ${ref("fd_silver", "weather_hourly")}) AS actual
+  UNION ALL
+  SELECT "gold", "fd_gold.weather_daily_city", "weather: gold hours_observed = silver rows", "ERROR",
+         (SELECT COUNT(*) FROM ${ref("fd_silver", "weather_hourly")}),
+         (SELECT IFNULL(SUM(hours_observed), 0) FROM ${ref("weather_daily_city")})
+  UNION ALL
+  SELECT "silver", "fd_silver.menu_items", "menus: silver rows = distinct item keys in bronze", "ERROR",
+         (SELECT COUNT(DISTINCT FORMAT("%s|%s|%s", IFNULL(demo_session_id, ""), restaurant_id, item_id))
+            FROM ${ref("fd_bronze", "menus_raw")} WHERE _ingested_at <= (SELECT t FROM menu_cut)),
+         (SELECT COUNT(*) FROM ${ref("fd_silver", "menu_items")})
+  UNION ALL
+  SELECT "gold", "fd_gold.restaurant_menu_summary", "menus: gold items = silver rows", "ERROR",
+         (SELECT COUNT(*) FROM ${ref("fd_silver", "menu_items")}),
+         (SELECT IFNULL(SUM(items), 0) FROM ${ref("restaurant_menu_summary")})
+  UNION ALL
+  SELECT "gold", "fd_gold.payments_daily", "payments: gold events = silver events", "ERROR",
+         (SELECT COUNT(*) FROM ${ref("fd_silver", "payments")}
+           WHERE received_at <= (SELECT t FROM pay_cut) AND created_at IS NOT NULL),
+         (SELECT IFNULL(SUM(payments_succeeded + payments_failed + refunds), 0) FROM ${ref("payments_daily")})
+  UNION ALL
+  SELECT "silver", "fd_silver.payments", "payments: every silver event has a parseable created_at", "ERROR",
+         0, (SELECT COUNT(*) FROM ${ref("fd_silver", "payments")} WHERE created_at IS NULL)
+  UNION ALL
+  SELECT "silver", "fd_silver.weather_hourly", "weather: latest hour is at most 3 h old", "WARN",
+         0, (SELECT IF(TIMESTAMP_DIFF(CURRENT_TIMESTAMP(), MAX(observed_hour), HOUR) <= 3, 0, 1)
+               FROM ${ref("fd_silver", "weather_hourly")})
+)
+SELECT
+  GENERATE_UUID(), run_id, CAST(NULL AS STRING), layer, table_name, check_name,
+  IF(STARTS_WITH(check_name, "weather: latest"), "freshness", "reconciliation"),
+  severity,
+  IF(expected = actual, "PASS", "FAIL"),
+  ABS(expected - actual), expected, "difference = 0",
+  FORMAT("expected=%d actual=%d", expected, actual),
+  CURRENT_TIMESTAMP()
+FROM checks;

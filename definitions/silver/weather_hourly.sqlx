@@ -1,0 +1,19 @@
+config {
+  type: "table",
+  schema: "fd_silver",
+  tags: ["daily"],
+  description: "One row per city and hour. Bronze can hold the same hour more than once (backfills, re-runs): the latest load wins.",
+  bigquery: { partitionBy: "DATE(observed_hour)", clusterBy: ["city"] },
+  assertions: {
+    uniqueKey: ["city", "observed_hour"],
+    nonNull: ["city", "observed_hour", "temperature_c"],
+    rowConditions: ["temperature_c BETWEEN -10 AND 55", "precipitation_mm >= 0"]
+  }
+}
+
+SELECT
+  city, latitude, longitude, observed_hour, temperature_c, relative_humidity_pct,
+  precipitation_mm, rain_mm, weather_code, wind_speed_kmh,
+  _ingested_at AS loaded_at
+FROM ${ref("fd_bronze", "weather_raw")}
+QUALIFY ROW_NUMBER() OVER (PARTITION BY city, observed_hour ORDER BY _ingested_at DESC, _run_id DESC) = 1
