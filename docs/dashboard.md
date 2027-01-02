@@ -11,9 +11,11 @@ bronze and stays cheap. ~15 minutes.
   `fd_gold.order_payment_status` (after a Phase 5 CDC test + the `orders` tag).
 
 ## 1. Create the report and data sources
-**Shortcut (one click):** `source env.sh && python scripts/looker_link.py` prints a Looker Studio link that
-creates the report in edit mode with all 5 gold tables already attached (Linking API, blank report). Open it,
-click **Edit and share → Acknowledge and save**, then do step 3 below and go to page 1.
+**Shortcut:** `source env.sh && python scripts/looker_link.py` prints a Data Studio (formerly Looker Studio)
+link that creates the report in edit mode with `pipeline_health_daily` attached. Open it and click
+**Edit and share → Acknowledge and save**. Then add the other four tables with step 2 below: `payments_daily`,
+`weather_daily_city`, `restaurant_menu_summary` and `bq_cost_daily`. Without a template report the Linking
+API can attach only one data source.
 
 **Manual alternative:**
 1. **Create → Report → BigQuery** → *My projects* → your project → dataset `fd_gold` → `weather_daily_city` → **Add**.
