@@ -26,7 +26,7 @@ from google.api_core.exceptions import Conflict, GoogleAPICallError, Preconditio
 from google.cloud import bigquery
 
 from .cities import CITIES, City
-from .client import DEFAULT_URL, ApiError, OpenMeteoClient
+from .client import DEFAULT_URL, ApiError, ApiThrottled, OpenMeteoClient
 from .transform import ContractError, transform
 
 log = logging.getLogger("weather")
@@ -82,7 +82,7 @@ class Config:
 
 @dataclass
 class Result:
-    status: str  # SUCCESS | PARTIAL | FAILED | NO_NEW_DATA
+    status: str  # SUCCESS | PARTIAL | FAILED | THROTTLED | NO_NEW_DATA
     run_id: str | None = None
     window_start: datetime | None = None
     window_end: datetime | None = None
@@ -120,6 +120,11 @@ class WeatherJob:
             body, url = self.client.fetch_hourly(self.cities, start, end)
             result.raw_uri = self._archive(body, start, end)
             out = transform(body, self.cities, start, end)
+        except ApiThrottled as e:
+            # Not SUCCESS/PARTIAL, so the watermark does not move and the next run fetches this window again.
+            result.status, result.detail = "THROTTLED", f"{type(e).__name__}: {e}"
+            self._write_run_log(result, started_at)
+            return result
         except (ApiError, ContractError) as e:
             result.status, result.detail = "FAILED", f"{type(e).__name__}: {e}"
             self._write_run_log(result, started_at)

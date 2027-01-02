@@ -252,6 +252,35 @@ def test_gives_up_after_max_attempts():
     assert result.status == "FAILED" and "gave up after 5 attempts" in result.detail
 
 
+def test_persistent_rate_limit_is_throttled_not_failed_and_retried_next_run():
+    env = Env(bootstrap_hours=1)
+    env.api.statuses = [429] * 5
+    result = env.job().run()
+    assert result.status == "THROTTLED" and "HTTP 429" in result.detail
+    assert env.run_log()[-1]["status"] == "THROTTLED" and env.bronze() == []
+    # the watermark did not move: the next run fetches the same window and loads it
+    retry = env.job().run()
+    assert retry.status == "SUCCESS" and retry.window_start == result.window_start
+    assert len(env.bronze()) > 0
+
+
+def test_a_final_5xx_after_429s_is_still_a_failure():
+    env = Env(bootstrap_hours=1)
+    env.api.statuses = [429, 429, 429, 429, 503]
+    assert env.job().run().status == "FAILED"
+
+
+def test_only_failed_runs_log_error_and_exit_nonzero():
+    import logging
+
+    from weather_ingest.main import outcome
+
+    assert outcome("FAILED") == (logging.ERROR, 1)          # the FAILED alert matches severity>=ERROR
+    assert outcome("THROTTLED") == (logging.WARNING, 0)     # no email, no Cloud Run retry; STALE covers >2 h
+    for ok in ("SUCCESS", "PARTIAL", "NO_NEW_DATA"):
+        assert outcome(ok) == (logging.INFO, 0)
+
+
 @pytest.mark.parametrize("fault", ["drop_locations", "swap_first_two"])
 def test_response_contract_violations_fail_the_run(fault):
     env = Env(bootstrap_hours=1)

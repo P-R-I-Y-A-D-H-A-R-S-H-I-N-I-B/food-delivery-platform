@@ -64,6 +64,18 @@ resource "google_monitoring_alert_policy" "weather_failed" {
 }
 
 # ---- 2. weather data stale ---------------------------------------------------------------------
+# Throttled runs (provider quota, HTTP 429) log WARNING, not ERROR, so they do not email; they are counted here
+# and charted on the ops dashboard. A throttle lasting > 2 h still emails through the STALE alert below.
+resource "google_logging_metric" "weather_runs_throttled" {
+  name        = "fd_weather_runs_throttled"
+  description = "Weather job runs that ended THROTTLED (HTTP 429 after all retries; next run back-fills)."
+  filter      = "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"${local.weather_job}\" AND jsonPayload.event=\"weather_run_finished\" AND jsonPayload.status=\"THROTTLED\""
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+  }
+}
+
 resource "google_logging_metric" "weather_runs_ok" {
   name        = "fd_weather_runs_ok"
   description = "Weather job runs that finished OK (SUCCESS, PARTIAL or NO_NEW_DATA)."

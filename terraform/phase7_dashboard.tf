@@ -24,6 +24,12 @@ locals {
       plot   = "STACKED_BAR"
     },
     {
+      title  = "Weather runs THROTTLED (API quota, no email) per hour"
+      filter = "resource.type=\"cloud_run_job\" AND metric.type=\"logging.googleapis.com/user/${google_logging_metric.weather_runs_throttled.name}\""
+      agg    = { alignmentPeriod = "3600s", perSeriesAligner = "ALIGN_SUM", crossSeriesReducer = "REDUCE_SUM" }
+      plot   = "STACKED_BAR"
+    },
+    {
       title  = "Weather runs OK per hour"
       filter = "resource.type=\"cloud_run_job\" AND metric.type=\"logging.googleapis.com/user/${google_logging_metric.weather_runs_ok.name}\""
       agg    = { alignmentPeriod = "3600s", perSeriesAligner = "ALIGN_SUM", crossSeriesReducer = "REDUCE_SUM" }
@@ -50,7 +56,7 @@ locals {
       }] } } }
     )],
     [for i, w in local.alert_widgets : merge(
-      { width = 24, height = 8, yPos = 32 + floor(i / 2) * 8 },
+      { width = 24, height = 8, yPos = ceil(length(local.charts) / 2) * 16 + floor(i / 2) * 8 },
       i % 2 == 1 ? { xPos = 24 } : {},
       { widget = { title = w.title, alertChart = { name = w.name } } }
     )]

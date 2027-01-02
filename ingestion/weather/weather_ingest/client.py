@@ -28,6 +28,11 @@ class ApiError(Exception):
     """The API could not be read (after retries, or a non-retryable error)."""
 
 
+class ApiThrottled(ApiError):
+    """Still rate-limited (HTTP 429) on the last attempt. The provider's quota, not a fault in this pipeline:
+    the window is retried by the next run, and the weather STALE alert fires if it lasts over 2 h."""
+
+
 class OpenMeteoClient:
     def __init__(self, base_url: str = DEFAULT_URL, http: httpx.Client | None = None, max_attempts: int = 5,
                  sleep: Callable[[float], None] = time.sleep, backoff_base: float = 2.0, backoff_cap: float = 30.0):
@@ -52,19 +57,19 @@ class OpenMeteoClient:
     def fetch_hourly(self, cities: Sequence[City], start_hour: datetime, end_hour: datetime) -> tuple[bytes, str]:
         """Returns (raw response body, request URL). The body is kept as bytes so it can be archived unchanged."""
         params = self.params(cities, start_hour, end_hour)
-        last_error = "no attempt made"
+        last_error, last_status = "no attempt made", None
         for attempt in range(1, self.max_attempts + 1):
             try:
                 resp = self.http.get(self.base_url, params=params)
             except httpx.TransportError as e:  # timeouts, DNS, connection resets
-                last_error = f"{type(e).__name__}: {e}"
+                last_error, last_status = f"{type(e).__name__}: {e}", None
                 retry_after = None
             else:
                 if resp.status_code == 200:
                     log.info("api call ok", extra={"attempt": attempt, "ratelimit_remaining":
                                                    resp.headers.get("x-ratelimit-remaining")})
                     return resp.content, str(resp.request.url)
-                last_error = f"HTTP {resp.status_code}: {resp.text[:300]}"
+                last_error, last_status = f"HTTP {resp.status_code}: {resp.text[:300]}", resp.status_code
                 if resp.status_code != 429 and resp.status_code < 500:
                     raise ApiError(f"non-retryable {last_error}")
                 retry_after = _retry_after_seconds(resp)
@@ -74,6 +79,8 @@ class OpenMeteoClient:
             log.warning("api call failed, retrying", extra={"attempt": attempt, "error": last_error,
                                                            "sleep_s": round(delay, 1)})
             self.sleep(delay)
+        if last_status == 429:
+            raise ApiThrottled(f"gave up after {self.max_attempts} attempts: {last_error}")
         raise ApiError(f"gave up after {self.max_attempts} attempts: {last_error}")
 
     def _backoff(self, attempt: int) -> float:

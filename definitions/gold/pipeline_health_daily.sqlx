@@ -5,7 +5,7 @@ config {
   bigquery: { partitionBy: "day", clusterBy: ["pipeline"] },
   assertions: {
     uniqueKey: ["day", "pipeline"],
-    rowConditions: ["runs = runs_success + runs_partial + runs_failed + runs_other"]
+    rowConditions: ["runs = runs_success + runs_partial + runs_failed + runs_throttled + runs_other"]
   }
 }
 
@@ -16,7 +16,8 @@ WITH runs AS (
     COUNTIF(status = "SUCCESS") AS runs_success,
     COUNTIF(status = "PARTIAL") AS runs_partial,
     COUNTIF(status = "FAILED") AS runs_failed,
-    COUNTIF(status NOT IN ("SUCCESS", "PARTIAL", "FAILED")) AS runs_other,
+    COUNTIF(status = "THROTTLED") AS runs_throttled,
+    COUNTIF(status NOT IN ("SUCCESS", "PARTIAL", "FAILED", "THROTTLED")) AS runs_other,
     SUM(rows_loaded) AS rows_loaded,
     SUM(rows_rejected) AS rows_rejected_in_runs,
     SUM(bytes_billed) AS bytes_billed,
@@ -37,6 +38,7 @@ SELECT
   IFNULL(r.runs_success, 0) AS runs_success,
   IFNULL(r.runs_partial, 0) AS runs_partial,
   IFNULL(r.runs_failed, 0) AS runs_failed,
+  IFNULL(r.runs_throttled, 0) AS runs_throttled,
   IFNULL(r.runs_other, 0) AS runs_other,
   IFNULL(r.rows_loaded, 0) AS rows_loaded,
   IFNULL(j.rejected_records, 0) AS rejected_records,

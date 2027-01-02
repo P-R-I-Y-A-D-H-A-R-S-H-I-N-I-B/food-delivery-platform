@@ -24,6 +24,17 @@ class _JsonFormatter(logging.Formatter):
         return json.dumps(payload, default=str)
 
 
+def outcome(status: str) -> tuple[int, int]:
+    """(log level, exit code) for a finished run. FAILED is ERROR + exit 1: the FAILED alert emails at once.
+    THROTTLED (provider quota, HTTP 429) is WARNING + exit 0: no email and no Cloud Run retry burning more quota;
+    the next hourly run back-fills, and the STALE alert (no OK run for 2 h) catches a long outage."""
+    if status == "FAILED":
+        return logging.ERROR, 1
+    if status == "THROTTLED":
+        return logging.WARNING, 0
+    return logging.INFO, 0
+
+
 def main() -> int:
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(_JsonFormatter())
@@ -36,13 +47,13 @@ def main() -> int:
     except Exception:
         log.exception("weather run crashed", extra={"event": "weather_run_finished", "status": "CRASHED"})
         return 1
-    level = logging.ERROR if result.status == "FAILED" else logging.INFO
+    level, exit_code = outcome(result.status)
     log.log(level, "weather run finished", extra={
         "event": "weather_run_finished", "status": result.status, "run_id": result.run_id,
         "window_start": result.window_start, "window_end": result.window_end, "rows_read": result.rows_read,
         "rows_loaded": result.rows_loaded, "rows_rejected": result.rows_rejected, "raw_uri": result.raw_uri,
         "detail": result.detail, "notes": result.notes})
-    return 1 if result.status == "FAILED" else 0
+    return exit_code
 
 
 if __name__ == "__main__":
