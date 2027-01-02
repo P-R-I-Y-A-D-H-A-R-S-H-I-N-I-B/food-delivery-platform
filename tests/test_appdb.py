@@ -4,6 +4,7 @@ import hashlib
 import random
 import secrets
 from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -130,7 +131,9 @@ def test_customer_comparison_matches_silver_hashing():
     c = seeded_db().customers["C00001"]
     got = cli.comparable("customers", {**c, "email": "  Customer1@Example.COM "})
     assert got[4] == hashlib.sha256(b"customer1@example.com").hexdigest()  # = TO_HEX(SHA256(LOWER(TRIM(email))))
-    assert c["email"] not in got and c["phone"] not in got                   # raw PII never compared/printed
+    assert got[1] == hashlib.sha256(c["full_name"].encode()).hexdigest()     # = TO_HEX(SHA256(full_name))
+    for raw in (c["email"], c["phone"], c["full_name"], c["address_line"]):  # raw PII never compared/printed
+        assert raw not in got
 
 
 def test_diff_reports_each_kind_of_mismatch():
@@ -157,14 +160,53 @@ def test_datastream_tables_are_discovered_not_assumed():
 def test_views_render_fully():
     tables = {"customers": "app_customers", "restaurants": "app_restaurants", "orders": "app_orders"}
     views = cli.render_views("proj", tables)
-    assert len(views) == 3
+    assert len(views) == 2                       # customers_scd2 is a Dataform table since Phase 7, not a view
     joined = "\n".join(views)
-    for v in ("fd_silver.customers_scd2", "fd_silver.orders_current", "fd_silver.restaurants_current"):
+    for v in ("fd_silver.orders_current", "fd_silver.restaurants_current"):
         assert f"CREATE OR REPLACE VIEW `proj.{v}`" in joined
     assert "{" not in joined and "}" not in joined
-    scd2 = next(v for v in views if "customers_scd2" in v)
-    assert "email_sha256" in scd2 and "\n    email,\n" not in scd2          # raw email not exposed in silver
-    assert "change_type != 'UPDATE-DELETE'" in scd2
+    assert "customers" not in joined             # no view may read the raw customer PII table
+
+
+# ---- PII protection (Phase 7) ----------------------------------------------------------------------------
+REPO = Path(__file__).resolve().parents[1]
+TAG = "projects/p/locations/us-central1/taxonomies/1/policyTags/2"
+
+
+def customer_schema():
+    from google.cloud.bigquery import SchemaField
+
+    return [SchemaField(n, "STRING") for n in ("customer_id", *cli.PII_COLUMNS, "city")]
+
+
+def test_tagged_schema_tags_exactly_the_pii_columns():
+    out = cli.tagged_schema(customer_schema(), cli.PII_COLUMNS, TAG)
+    assert [f.name for f in out] == [f.name for f in customer_schema()]           # order and columns unchanged
+    assert cli.untagged(out, cli.PII_COLUMNS, TAG) == []
+    assert cli.untagged(out, ("customer_id", "city"), TAG) == ["customer_id", "city"]
+    assert cli.untagged(customer_schema(), cli.PII_COLUMNS, TAG) == list(cli.PII_COLUMNS)
+
+
+def test_tagged_schema_refuses_a_missing_pii_column():
+    renamed = [f for f in customer_schema() if f.name != "phone"]
+    with pytest.raises(RuntimeError, match="phone"):
+        cli.tagged_schema(renamed, cli.PII_COLUMNS, TAG)
+
+
+def test_dataform_reads_the_table_name_the_cli_checks():
+    assert cli.expected_customers_table((REPO / "workflow_settings.yaml").read_text()) == "app_customers"
+    with pytest.raises(RuntimeError):
+        cli.expected_customers_table("defaultDataset: fd_gold\n")
+
+
+def test_silver_customers_hashes_every_pii_column_like_verify_does():
+    sql = (REPO / "definitions/silver/customers_scd2.sqlx").read_text()
+    for expr in ("TO_HEX(SHA256(full_name))", "TO_HEX(SHA256(address_line))",
+                 "TO_HEX(SHA256(LOWER(TRIM(email))))", "TO_HEX(SHA256(phone))"):
+        assert expr in sql
+    selected = sql.split("WITH changes AS (")[1].split("FROM")[0]
+    for col in cli.PII_COLUMNS:                  # a raw PII column is only ever an argument to SHA256(...)
+        assert all("SHA256(" in line for line in selected.splitlines() if col in line)
 
 
 def test_order_ids_match_the_payments_webhook_format():

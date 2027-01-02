@@ -1,0 +1,34 @@
+config {
+  type: "test",
+  dataset: "bq_cost_daily"
+}
+
+-- Attribution precedence, SCRIPT parents excluded (no double count), people never named, IST day boundary.
+input "JOBS_BY_PROJECT" {
+  SELECT * FROM UNNEST([
+    STRUCT(TIMESTAMP "2027-01-02 19:00:00+00" AS creation_time, "QUERY" AS job_type, "SELECT" AS statement_type,
+           "fd-dataform@p.iam.gserviceaccount.com" AS user_email, FALSE AS cache_hit,
+           CAST(100 AS INT64) AS total_bytes_processed, CAST(1099511627776 AS INT64) AS total_bytes_billed,
+           [STRUCT("dataform_repository_id" AS key, "fd-food-delivery" AS value),
+            STRUCT("dataform-action-type" AS key, "table" AS value)] AS labels),
+    -- parent SCRIPT job: same bytes again, must not be counted
+    (TIMESTAMP "2027-01-02 19:00:00+00", "QUERY", "SCRIPT", "fd-dataform@p.iam.gserviceaccount.com", FALSE,
+     100, 1099511627776, [STRUCT("dataform_repository_id" AS key, "fd-food-delivery" AS value)]),
+    -- service label wins over the principal; 18:29 UTC is still 2027-01-02 in IST
+    (TIMESTAMP "2027-01-02 18:29:00+00", "QUERY", "SELECT", "someone@gmail.com", TRUE,
+     0, 0, [STRUCT("service" AS key, "cdc-verify" AS value)]),
+    -- a person with no labels: 'interactive', never the email
+    (TIMESTAMP "2027-01-02 18:29:00+00", "QUERY", "SELECT", "someone@gmail.com", FALSE,
+     10, 10485760, ARRAY<STRUCT<key STRING, value STRING>>[]),
+    -- a load job is free: excluded
+    (TIMESTAMP "2027-01-02 18:29:00+00", "LOAD", NULL, "fd-loader@p.iam.gserviceaccount.com", FALSE,
+     0, 0, ARRAY<STRUCT<key STRING, value STRING>>[])
+  ])
+}
+
+SELECT DATE "2027-01-03" AS day, "dataform" AS component, "table" AS detail, 1 AS jobs, 0 AS cache_hits,
+       0.0 AS gib_processed, 1024.0 AS gib_billed, 6.25 AS est_list_usd
+UNION ALL
+SELECT DATE "2027-01-02", "cdc-verify", "SELECT", 1, 1, 0.0, 0.0, 0.0
+UNION ALL
+SELECT DATE "2027-01-02", "interactive", "SELECT", 1, 0, 0.0, 0.0098, 0.0001

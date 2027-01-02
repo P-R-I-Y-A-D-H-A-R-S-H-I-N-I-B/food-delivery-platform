@@ -3,6 +3,7 @@
     python -m appdb.cli setup    --instance PROJECT:REGION:NAME   # passwords, schema, seed, CDC user, publication, slot
     python -m appdb.cli simulate --instance ... [--rounds 2]      # app activity: updates, inserts, a hard delete
     python -m appdb.cli views                                     # fd_silver views over the Datastream tables
+    python -m appdb.cli protect                                   # policy-tag the raw customer PII columns
     python -m appdb.cli verify   --instance ...                   # Postgres vs BigQuery, row for row
 
 Called by scripts/cdc_up.sh. Connects through the Cloud SQL Python Connector (IAM-authorised, TLS), so the
@@ -32,6 +33,10 @@ PREFIX = os.environ.get("FD_PREFIX", "fd")
 SECRET_POSTGRES = f"{PREFIX}-cdc-postgres-password"
 SECRET_CDC = f"{PREFIX}-cdc-datastream-password"
 SQL_DIR = Path(__file__).resolve().parent.parent / "sql"
+REPO = Path(__file__).resolve().parents[2]
+# Raw customer PII in the Datastream table. Phase 7 tags these with the "contact" policy tag: only fd-dataform
+# reads them raw (to build the hashed fd_silver.customers_scd2); everyone else gets SHA-256 or no access.
+PII_COLUMNS = ("full_name", "email", "phone", "address_line")
 
 
 # ---- secrets --------------------------------------------------------------------------------------------------
@@ -211,14 +216,74 @@ def cmd_views(a) -> None:
     log.info("views created")
 
 
+# ---- PII protection (Phase 7) ---------------------------------------------------------------------------------
+def expected_customers_table(settings_text: str) -> str:
+    """The table name Dataform builds customers_scd2 from (workflow_settings.yaml vars.cdc_customers_table)."""
+    for line in settings_text.splitlines():
+        key, _, value = line.strip().partition(":")
+        if key == "cdc_customers_table" and value.strip():
+            return value.strip()
+    raise RuntimeError("workflow_settings.yaml has no vars.cdc_customers_table")
+
+
+def contact_policy_tag() -> str:
+    r = subprocess.run(["terraform", f"-chdir={REPO / 'terraform'}", "output", "-json", "pii_policy_tags"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"terraform output pii_policy_tags failed: {r.stderr.strip()[:300]}")
+    return json.loads(r.stdout)["contact"]
+
+
+def tagged_schema(fields: list, columns: tuple[str, ...], tag: str) -> list:
+    """Copy of a BigQuery schema with `tag` set on `columns`. Every column must exist: a renamed column would
+    otherwise stay untagged and readable, so a miss is an error, not a skip."""
+    from google.cloud.bigquery import PolicyTagList
+
+    names = {f.name for f in fields}
+    missing = [c for c in columns if c not in names]
+    if missing:
+        raise RuntimeError(f"PII columns not in the table: {missing}")
+    out = []
+    for f in fields:
+        if f.name in columns:
+            api = f.to_api_repr()
+            api["policyTags"] = PolicyTagList(names=(tag,)).to_api_repr()
+            f = type(f).from_api_repr(api)
+        out.append(f)
+    return out
+
+
+def untagged(fields: list, columns: tuple[str, ...], tag: str) -> list[str]:
+    tags = {f.name: tuple(f.policy_tags.names) if f.policy_tags else () for f in fields}
+    return [c for c in columns if tag not in tags.get(c, ())]
+
+
+def cmd_protect(a) -> None:
+    _, bq = _bq()
+    table_name = datastream_tables(bq, bq.project)["customers"]
+    expected = expected_customers_table((REPO / "workflow_settings.yaml").read_text())
+    if table_name != expected:
+        raise RuntimeError(f"Datastream created fd_bronze.{table_name} but Dataform reads fd_bronze.{expected}: "
+                           "set vars.cdc_customers_table in workflow_settings.yaml, push, and re-run")
+    tag = contact_policy_tag()
+    table = bq.get_table(f"{bq.project}.fd_bronze.{table_name}")
+    table.schema = tagged_schema(list(table.schema), PII_COLUMNS, tag)
+    bq.update_table(table, ["schema"])
+    left = untagged(list(bq.get_table(table.reference).schema), PII_COLUMNS, tag)  # check the result, not the call
+    if left:
+        raise RuntimeError(f"policy tag missing after update on {left}")
+    log.info(json.dumps({"event": "pii_protected", "table": f"fd_bronze.{table_name}", "columns": PII_COLUMNS}))
+
+
 def _sha(v: str) -> str:
     return hashlib.sha256(v.encode()).hexdigest()
 
 
 def comparable(table: str, row: dict) -> tuple:
-    """Customers are compared through their silver (hashed PII) form; other tables column by column."""
+    """Customers are compared through their silver (hashed PII) form; other tables column by column.
+    Normalisation must match definitions/silver/customers_scd2.sqlx."""
     if table == "customers":
-        return (row["customer_id"], row["full_name"], row["city"], row["address_line"],
+        return (row["customer_id"], _sha(row["full_name"]), row["city"], _sha(row["address_line"]),
                 _sha(row["email"].strip().lower()), _sha(row["phone"]))
     return model.row_fingerprint(table, row)
 
@@ -239,9 +304,14 @@ def cmd_verify(a) -> None:
         conn.close()
         connector.close()
     bigquery, bq = _bq()
+    # Datastream may rewrite the table schema (e.g. a new source column): the tags must still be on.
+    raw_customers = f"{bq.project}.fd_bronze.{datastream_tables(bq, bq.project)['customers']}"
+    left = untagged(list(bq.get_table(raw_customers).schema), PII_COLUMNS, contact_policy_tag())
+    if left:
+        raise RuntimeError(f"raw PII columns lost their policy tag: {left} (run: python -m appdb.cli protect)")
     cfg = bigquery.QueryJobConfig(labels={"service": "cdc-verify", "pillar": "silver"})
     queries = {
-        "customers": (f"SELECT customer_id, full_name, city, address_line, email_sha256, phone_sha256 "
+        "customers": (f"SELECT customer_id, name_sha256, city, address_sha256, email_sha256, phone_sha256 "
                       f"FROM `{bq.project}.fd_silver.customers_scd2` WHERE is_current"),
         "restaurants": f"SELECT * FROM `{bq.project}.fd_silver.restaurants_current`",
         "orders": f"SELECT * FROM `{bq.project}.fd_silver.orders_current`",
@@ -282,8 +352,10 @@ def main(argv: list[str] | None = None) -> None:
         if name == "simulate":
             sp.add_argument("--rounds", type=int, default=2)
     sub.add_parser("views")
+    sub.add_parser("protect")
     a = p.parse_args(argv)
-    {"setup": cmd_setup, "simulate": cmd_simulate, "views": cmd_views, "verify": cmd_verify}[a.cmd](a)
+    {"setup": cmd_setup, "simulate": cmd_simulate, "views": cmd_views, "protect": cmd_protect,
+     "verify": cmd_verify}[a.cmd](a)
 
 
 if __name__ == "__main__":

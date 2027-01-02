@@ -1,21 +1,35 @@
--- SCD Type 2 customer history from the Datastream append-only change log.
--- One row per version: valid_from .. valid_to (NULL = still valid). PII is hashed: silver never holds raw email/phone.
+config {
+  type: "table",
+  schema: "fd_silver",
+  tags: ["orders"],
+  description: "SCD Type 2 customer history from the Datastream change log: one row per version, valid_from .. valid_to (NULL = still valid). PII never leaves bronze raw: name, email, phone and address are SHA-256 hex. Built by fd-dataform, the only principal allowed to read the raw bronze columns (Phase 7 policy tag 'contact').",
+  bigquery: { clusterBy: ["customer_id"] },
+  assertions: {
+    uniqueKey: ["customer_id", "version"],
+    nonNull: ["customer_id", "valid_from", "email_sha256"],
+    rowConditions: [
+      "valid_to IS NULL OR valid_to >= valid_from",
+      "REGEXP_CONTAINS(email_sha256, r'^[0-9a-f]{64}$')"
+    ]
+  }
+}
+
 -- UPDATE-DELETE rows are the "before" image of an update: the UPDATE-INSERT row that follows carries the new
 -- values, so the before image is dropped. Redelivered changes (same datastream uuid) are counted once.
-CREATE OR REPLACE VIEW `{project}.fd_silver.customers_scd2` AS
+-- Normalisation must match cdc/appdb/cli.py comparable(): email is trimmed + lower-cased, the rest hashed as-is.
 WITH changes AS (
   SELECT
     customer_id,
-    full_name,
     city,
-    address_line,
+    TO_HEX(SHA256(full_name)) AS name_sha256,
+    TO_HEX(SHA256(address_line)) AS address_sha256,
     TO_HEX(SHA256(LOWER(TRIM(email)))) AS email_sha256,
     TO_HEX(SHA256(phone)) AS phone_sha256,
     updated_at AS source_updated_at,
     datastream_metadata.change_type AS change_type,
     TIMESTAMP_MILLIS(datastream_metadata.source_timestamp) AS changed_at,
     datastream_metadata.change_sequence_number AS change_sequence_number
-  FROM `{project}.fd_bronze.{customers_table}`
+  FROM ${ref("fd_bronze", dataform.projectConfig.vars.cdc_customers_table)}
   WHERE datastream_metadata.change_type != 'UPDATE-DELETE'
   QUALIFY ROW_NUMBER() OVER (PARTITION BY datastream_metadata.uuid ORDER BY datastream_metadata.source_timestamp) = 1
 )

@@ -6,3 +6,10 @@ defaultLocation: us-central1
 defaultDataset: fd_gold
 defaultAssertionDataset: fd_assertions
 dataformCoreVersion: 3.4.0
+vars:
+  # Phase 5/7: BigQuery table Datastream creates for app.customers. cdc/appdb/cli.py protect checks the real
+  # name against this before tagging it, so a mismatch aborts the CDC run instead of building from nothing.
+  cdc_customers_table: app_customers
+  # Phase 7: the daily run fails (FAILED alert email) when the previous full IST day billed more than this.
+  # Normal days bill < 1 GiB; the on-demand free tier is 1 TiB/month (~33 GiB/day).
+  bq_daily_budget_gib: "5"

@@ -4,7 +4,7 @@ An end-to-end data platform for a fictional food-delivery business. It ingests *
 (file drops, API pull, webhooks, database CDC, real-time events), validates them, and models them
 into bronze → silver → gold layers in BigQuery, with data-quality checks, monitoring and cost tracking.
 
-> Status: Phase 1 (foundation) ✅ · Phase 2 (file-drop ingestion) ✅ · Phase 3 (weather API pull + payment webhooks) ✅ · Phase 4 (real-time stream) ✅ built, Dataflow job OFF · Phase 5 (database CDC) ✅ built, on demand (nothing running) · Phase 6 (Dataform gold + reconciliation) ✅ built, schedule waits for the GitHub token · Phase 7 (observability, PII, cost) next
+> Status: Phase 1 (foundation) ✅ · Phase 2 (file-drop ingestion) ✅ · Phase 3 (weather API pull + payment webhooks) ✅ · Phase 4 (real-time stream) ✅ built, Dataflow job OFF · Phase 5 (database CDC) ✅ built, on demand (nothing running) · Phase 6 (Dataform gold + reconciliation) ✅ running daily in GCP · Phase 7 (PII masking, cost report, ops dashboard) ✅ · demo app next
 
 ## Architecture (target)
 
@@ -327,8 +327,67 @@ Dashboard: [docs/dashboard.md](docs/dashboard.md) (Looker Studio click-through; 
 
 **Verified in GCP (2027-01-02):** repository linked to GitHub; release compile of `main` (7cd7f5d);
 `scripts/dataform_run.sh` → SUCCEEDED, 20/20 actions, run as `fd-dataform`. Reconciliation 7/7 PASS
-(weather 1330 = 1330, menus 39 = 39, payments 11 = 11). Measured cost: 97 jobs, 640 MiB billed per run
-(`JOBS_BY_PROJECT`, user `fd-dataform`) ≈ 19 GiB/month daily — GCP Dataform issues more metadata queries
-than the local CLI (38 jobs, 350 MiB).
+(weather 1330 = 1330, menus 39 = 39, payments 11 = 11). Measured cost: 58 query jobs, 320 MiB billed per run
+≈ 9.4 GiB/month daily (`JOBS_BY_PROJECT` by the run's `dataform_workflow_execution_id` label). GCP Dataform
+wraps every action in a script, and a parent SCRIPT job reports the sum of its children: counting both
+(first reported as 640 MiB) doubles the cost. The Phase 7 cost report excludes SCRIPT parents.
 
 **Not verified yet:** the first *scheduled* run (02:30 IST) and the FAILED/STALE alerts firing.
+
+## Phase 7: PII protection, cost report, ops dashboard
+
+**PII: BigQuery column-level security + dynamic data masking** ([terraform/phase7_governance.tf](terraform/phase7_governance.tf)).
+A policy-tag taxonomy `fd-pii` with two tags, each with a masking rule:
+
+| Policy tag | Columns | Masked readers see | Raw access |
+|---|---|---|---|
+| `contact` | customer `full_name`, `email`, `phone`, `address_line` (bronze CDC table) | SHA-256 | `fd-dataform` only (builds the hashed silver table) |
+| `precise_location` | rider `lat`/`lon` (bronze), `last_lat`/`last_lon` (silver panes) | coordinates cut to 2 decimals (~1.1 km) | nobody by default (`pii_raw_readers`) |
+
+- Anyone who is neither a Masked Reader nor a Fine-Grained Reader can't read a tagged column at all. Project
+  owners included.
+- Writes are unaffected: streaming and Storage Write API inserts don't check policy tags, so Dataflow and
+  Datastream keep writing.
+- Column security and masking are included with on-demand pricing (checked in BigQuery's editions table).
+- The location mask is a custom masking routine. `ROUND` isn't allowed in masking routines, so it cuts the
+  number as text. Anything not in plain decimal form (NaN, `1.0E-5`) masks to NULL: it fails closed.
+- **Customers silver** is now a Dataform table (`definitions/silver/customers_scd2.sqlx`, tag `orders`), no
+  longer a view. A view doesn't bypass column security, so every reader would have hashed an already-masked
+  value. The table is built by the one principal allowed to read the raw columns. It stores hashes of name,
+  email, phone and address; before, name and address were passed through raw.
+- The CDC run tags the Datastream table itself (`python -m appdb.cli protect`, step 5 of `cdc_up.sh`). It
+  checks the real table name against Dataform's `vars.cdc_customers_table` and reads the schema back to
+  confirm the tags are on. `verify` fails if Datastream ever drops them.
+- **Known gap:** for the few minutes between Datastream creating the table and `protect`, its PII columns
+  aren't tagged yet.
+
+```bash
+scripts/pii_selftest.sh   # throwaway table with both tags: insert known values, read back masked, drop
+```
+Verified (2027-01-02): `customer1@example.com` came back as its SHA-256, `12.971598` as `12.97` and
+`-33.8688` as `-33.86`. PASS.
+
+**Cost report** (`definitions/gold/cost/`). `fd_gold.bq_cost_daily`: BigQuery bytes billed and list-price USD
+per IST day and component, last 35 days, from `INFORMATION_SCHEMA.JOBS_BY_PROJECT`.
+- **Component:** `dataform` (jobs Dataform labels itself) → the job's `service` label → the service-account
+  name → `interactive`. People's emails are never stored.
+- **No double counting:** SCRIPT parent jobs are excluded.
+- **Budget check:** `bq_budget_ok` fails the daily run, which sends the FAILED alert email, when the previous
+  IST day billed more than `vars.bq_daily_budget_gib` (5 GiB; normal days are under 1 GiB, and the free tier
+  is about 33 GiB a day).
+- **Cost of the report itself:** 20 MiB per run, measured.
+- **First finding:** the hourly weather job bills 24 × 10 MiB minimum = 0.23 GiB a day, the largest item
+  after Dataform.
+- **Tests:**
+  - A unit test with fake job rows covers attribution precedence, SCRIPT exclusion, the IST day boundary and
+    free load jobs.
+  - Mutation: removing the SCRIPT filter made the unit test fail (4 rows instead of 3).
+  - Negative test: with the budget set to 0, the check failed and the run exited 1.
+
+**Ops dashboard** ([terraform/phase7_dashboard.tf](terraform/phase7_dashboard.tf)): Cloud Monitoring →
+Dashboards → "fd food-delivery platform".
+- **Charts:** Dataform successful runs per day, weather OK runs per hour, webhook requests by response class,
+  dead letters waiting.
+- **Alert widgets:** incident state of the Dataform FAILED and STALE, weather STALE and payments DLQ alerts.
+- The JSON is written in the API's own normalized form, so a plan after apply shows no drift.
+

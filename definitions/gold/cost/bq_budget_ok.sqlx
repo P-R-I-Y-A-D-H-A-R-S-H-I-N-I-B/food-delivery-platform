@@ -1,0 +1,15 @@
+config {
+  type: "assertion",
+  tags: ["daily"],
+  description: "Fails the daily run (so the Dataform FAILED alert emails) when the previous full IST day billed more BigQuery bytes than vars.bq_daily_budget_gib. Returned rows = the overspending day and its top component."
+}
+
+SELECT
+  day,
+  ROUND(SUM(gib_billed), 3) AS day_gib_billed,
+  ${dataform.projectConfig.vars.bq_daily_budget_gib} AS budget_gib,
+  ARRAY_AGG(STRUCT(component, gib_billed) ORDER BY gib_billed DESC LIMIT 1)[OFFSET(0)].component AS top_component
+FROM ${ref("bq_cost_daily")}
+WHERE day = DATE_SUB(CURRENT_DATE("${constants.TZ}"), INTERVAL 1 DAY)
+GROUP BY day
+HAVING SUM(gib_billed) > ${dataform.projectConfig.vars.bq_daily_budget_gib}

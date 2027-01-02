@@ -49,7 +49,10 @@ resource "google_bigquery_table" "bronze_rider_gps_raw" {
   }
   clustering = ["demo_session_id", "rider_id"]
 
-  schema = file("${path.module}/schemas/bronze_rider_gps_raw.json")
+  # Phase 7: exact coordinates carry the precise_location policy tag (masked readers see ~1.1 km).
+  schema = jsonencode([for c in jsondecode(file("${path.module}/schemas/bronze_rider_gps_raw.json")) :
+    merge(c, { for k, v in { policyTags = { names = [google_data_catalog_policy_tag.pii["precise_location"].name] } } : k => v if contains(["lat", "lon"], c.name) })
+  ])
 }
 
 resource "google_bigquery_table" "silver_rider_minute_panes" {
@@ -64,7 +67,9 @@ resource "google_bigquery_table" "silver_rider_minute_panes" {
   }
   clustering = ["demo_session_id", "rider_id"]
 
-  schema = file("${path.module}/schemas/silver_rider_minute_panes.json")
+  schema = jsonencode([for c in jsondecode(file("${path.module}/schemas/silver_rider_minute_panes.json")) :
+    merge(c, { for k, v in { policyTags = { names = [google_data_catalog_policy_tag.pii["precise_location"].name] } } : k => v if contains(["last_lat", "last_lon"], c.name) })
+  ])
 }
 
 resource "google_bigquery_table" "silver_rider_minute" {
