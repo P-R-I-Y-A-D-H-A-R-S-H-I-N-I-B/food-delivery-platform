@@ -211,14 +211,21 @@ resource "google_monitoring_alert_policy" "dataform_stale" {
   display_name = "fd Dataform STALE: no successful run for 25h"
   combiner     = "OR"
 
+  # Absence conditions cap at 23h30m (API: "Durations longer than 23h30m are not supported"), which would
+  # fire before every 24h daily run. Instead: count SUCCEEDED runs over a 25h window (the documented max
+  # alignment period for threshold conditions) and treat missing data as firing.
   conditions {
-    display_name = "no SUCCEEDED Dataform run"
-    condition_absent {
-      filter   = "resource.type=\"dataform.googleapis.com/Repository\" AND metric.type=\"logging.googleapis.com/user/${google_logging_metric.dataform_runs_ok.name}\""
-      duration = "90000s"
+    display_name = "fewer than 1 SUCCEEDED Dataform run in 25h"
+    condition_threshold {
+      filter                  = "resource.type=\"dataform.googleapis.com/Repository\" AND metric.type=\"logging.googleapis.com/user/${google_logging_metric.dataform_runs_ok.name}\""
+      comparison              = "COMPARISON_LT"
+      threshold_value         = 1
+      duration                = "300s" # API: evaluation_missing_data needs a non-zero duration
+      evaluation_missing_data = "EVALUATION_MISSING_DATA_ACTIVE"
       aggregations {
-        alignment_period   = "3600s"
-        per_series_aligner = "ALIGN_SUM"
+        alignment_period     = "90000s"
+        per_series_aligner   = "ALIGN_SUM"
+        cross_series_reducer = "REDUCE_SUM"
       }
     }
   }

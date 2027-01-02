@@ -299,7 +299,8 @@ silver.orders_current + restaurants_current (CDC)  ─► orders_daily_city (ord
 - **Unit tests:** 2 Dataform tests with fixed inputs. One covers the India-time day boundary (18:30 UTC = next
   day); the other covers success rate / refunds / net and unparseable timestamps. They run with
   `dataform run --run-tests`, and CI compiles the project on every push.
-- **Alerts:** **FAILED/CANCELED** run (log filter from the Dataform docs) and **STALE** (no successful run for 25 h).
+- **Alerts:** **FAILED/CANCELED** run (log filter from the Dataform docs) and **STALE** (fewer than 1 successful run in a 25 h window, missing data counts as firing; GCP caps
+  metric-absence conditions at 23h30m, which would fire before every 24 h run).
 
 **Measured (first run, 2027-01-02, from the laptop CLI against real data):**
 
@@ -324,5 +325,10 @@ scripts/dataform_run.sh daily orders # after a CDC test: include the order model
 ```
 Dashboard: [docs/dashboard.md](docs/dashboard.md) (Looker Studio click-through; charts read gold only).
 
-**Not verified yet:** the GCP side (repository ↔ GitHub link, release compile, workflow run as `fd-dataform`,
-the FAILED/STALE alerts firing). These need the GitHub token; `scripts/dataform_run.sh` is the first test.
+**Verified in GCP (2027-01-02):** repository linked to GitHub; release compile of `main` (7cd7f5d);
+`scripts/dataform_run.sh` → SUCCEEDED, 20/20 actions, run as `fd-dataform`. Reconciliation 7/7 PASS
+(weather 1330 = 1330, menus 39 = 39, payments 11 = 11). Measured cost: 97 jobs, 640 MiB billed per run
+(`JOBS_BY_PROJECT`, user `fd-dataform`) ≈ 19 GiB/month daily — GCP Dataform issues more metadata queries
+than the local CLI (38 jobs, 350 MiB).
+
+**Not verified yet:** the first *scheduled* run (02:30 IST) and the FAILED/STALE alerts firing.
