@@ -45,6 +45,16 @@ bronze and stays cheap. ~15 minutes.
 | Combo chart | Source `orders_daily_city`: dimension `day`, bars SUM `orders`, line SUM `rainy_hours`. |
 | Pie | Source `order_payment_status`: dimension `payment_status`, metric Record Count. |
 
+## 5b. Page 5: "Cost" (data source: `bq_cost_daily`, Phase 7)
+| Chart | Setup |
+|---|---|
+| Stacked bar | Dimension `day`, breakdown `component`, metric SUM `gib_billed`. |
+| Scorecard | SUM `est_list_usd`, date range last 30 days. Label it "list price, before the 1 TiB/month free tier". |
+| Table | Dimensions `component`, `detail`; metrics SUM `jobs`, SUM `gib_billed`; sort by `gib_billed` descending. |
+
+Privacy: nothing on these pages reads PII. If you ever chart rider positions, `lat`/`lon` come back cut to
+2 decimals (~1.1 km) for your account: that is the Phase 7 masking working, not a bug.
+
 ## 6. Share + screenshot
 - **Share → Manage access → Anyone with the link can view.** Viewers see data through *your* credentials
   (owner's credentials is the default for BigQuery sources), so they need no GCP access; each page view may

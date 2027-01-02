@@ -332,7 +332,7 @@ Dashboard: [docs/dashboard.md](docs/dashboard.md) (Looker Studio click-through; 
 wraps every action in a script, and a parent SCRIPT job reports the sum of its children: counting both
 (first reported as 640 MiB) doubles the cost. The Phase 7 cost report excludes SCRIPT parents.
 
-**Not verified yet:** the first *scheduled* run (02:30 IST) and the FAILED/STALE alerts firing.
+**Not verified yet:** the first *scheduled* run (02:30 IST). The alerts were test-fired in Phase 7.
 
 ## Phase 7: PII protection, cost report, ops dashboard
 
@@ -390,4 +390,19 @@ Dashboards → "fd food-delivery platform".
   dead letters waiting.
 - **Alert widgets:** incident state of the Dataform FAILED and STALE, weather STALE and payments DLQ alerts.
 - The JSON is written in the API's own normalized form, so a plan after apply shows no drift.
+
+**Alert test-fire (2027-01-02, all emails received).** Each alert was triggered by a real failure, with no
+data loss.
+
+| Alert | How it was triggered | Opened (UTC) |
+|---|---|---|
+| Dataform FAILED | One marked 99 °C row in bronze weather; GCP run failed on the silver temperature check. Row deleted, re-run SUCCEEDED. | 16:59:36, ~40 s after the failure |
+| Weather STALE | Window shortened to 20 min (`alert_test_short_windows`) | 17:01:26, closed 17:09 on the next OK run |
+| Dataform STALE | Window shortened to 15 min | 17:23:47, closed by the next SUCCEEDED run |
+
+Windows restored afterwards: the test switch was removed and a plan showed no drift.
+
+The test also surfaced something real: the free weather API sometimes answers `HTTP 429 Daily API request
+limit exceeded` (probably the shared Cloud Run egress IPs). The job retries 5 times, reports FAILED and the
+alert emails. The next run refills the gap: 0 of 203 city-hours were missing over 30 h.
 

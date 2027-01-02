@@ -223,7 +223,7 @@ resource "google_monitoring_alert_policy" "dataform_stale" {
       duration                = "300s" # API: evaluation_missing_data needs a non-zero duration
       evaluation_missing_data = "EVALUATION_MISSING_DATA_ACTIVE"
       aggregations {
-        alignment_period     = "90000s"
+        alignment_period     = var.alert_test_short_windows ? "900s" : "90000s"
         per_series_aligner   = "ALIGN_SUM"
         cross_series_reducer = "REDUCE_SUM"
       }

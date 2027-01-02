@@ -3,6 +3,12 @@
 #   2. weather job has not finished OK for > 2 h (scheduler stopped, job stuck, image broken before logging…)
 #   3. file loader logged an ERROR or returned 5xx (Eventarc would otherwise retry quietly for up to 24 h)
 
+variable "alert_test_short_windows" {
+  type        = bool
+  default     = false
+  description = "TEST ONLY (Phase 7 test-fire): shorten the weather and Dataform STALE windows so they fire within minutes. Set in a temporary alerttest.auto.tfvars, then delete it and re-apply."
+}
+
 variable "alert_email" {
   type        = string
   default     = ""
@@ -80,7 +86,7 @@ resource "google_monitoring_alert_policy" "weather_stale" {
     display_name = "no OK weather run for 2h10m"
     condition_absent {
       filter   = "resource.type=\"cloud_run_job\" AND metric.type=\"logging.googleapis.com/user/${google_logging_metric.weather_runs_ok.name}\""
-      duration = "7800s"
+      duration = var.alert_test_short_windows ? "1200s" : "7800s"
 
       aggregations {
         alignment_period     = "600s"
