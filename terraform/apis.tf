@@ -22,6 +22,7 @@ locals {
     "dataform.googleapis.com",           # silver -> gold models (phase 6)
     "datacatalog.googleapis.com",        # policy tags for column-level security (phase 7)
     "bigquerydatapolicy.googleapis.com", # dynamic data masking policies (phase 7)
+    "billingbudgets.googleapis.com",     # project budget alert (phase 7)
     "monitoring.googleapis.com",
     "logging.googleapis.com",
   ]

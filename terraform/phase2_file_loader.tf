@@ -34,12 +34,13 @@ resource "google_artifact_registry_repository" "containers" {
   format        = "DOCKER"
   description   = "Container images for food-delivery-platform services."
 
-  # Keep the 5 most recent versions per image; delete older ones (storage cost).
+  # Keep the 3 most recent versions per image (current + 2 to roll back to); delete older ones after 7 days
+  # so storage stays under the 0.5 GB Artifact Registry free tier.
   cleanup_policies {
     id     = "keep-recent"
     action = "KEEP"
     most_recent_versions {
-      keep_count = 5
+      keep_count = 3
     }
   }
   cleanup_policies {

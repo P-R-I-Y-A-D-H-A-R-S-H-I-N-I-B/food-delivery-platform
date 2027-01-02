@@ -425,6 +425,14 @@ per IST day and component, last 35 days, from `INFORMATION_SCHEMA.JOBS_BY_PROJEC
   - Mutation: removing the SCRIPT filter made the unit test fail (4 rows instead of 3).
   - Negative test: with the budget set to 0, the check failed and the run exited 1.
 
+**Budget backstop** ([terraform/budget.tf](terraform/budget.tf)): a ₹450/month (~USD 5) project budget.
+- **Emails:** at 50 %, 90 % and 100 % of actual spend, plus 100 % of forecast, to the same address as every
+  pipeline alert.
+- **Gross cost:** free-trial credits are excluded, so usage still counts even while credits pay for it.
+- **Alerts only:** budgets never stop services.
+- **Images:** Artifact Registry keeps the 3 newest versions of each image and deletes older ones after 7 days,
+  staying inside the 0.5 GB free tier.
+
 **Ops dashboard** ([terraform/phase7_dashboard.tf](terraform/phase7_dashboard.tf)): Cloud Monitoring →
 Dashboards → "fd food-delivery platform".
 - **Charts:** Dataform successful runs per day, weather OK runs per hour, webhook requests by response class,
