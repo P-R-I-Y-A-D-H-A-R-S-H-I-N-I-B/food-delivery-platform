@@ -6,7 +6,48 @@ into bronze → silver → gold layers in BigQuery, with data-quality checks, mo
 
 > Status: Phase 1 (foundation) ✅ · Phase 2 (file-drop ingestion) ✅ · Phase 3 (weather API pull + payment webhooks) ✅ · Phase 4 (real-time stream) ✅ built, Dataflow job OFF · Phase 5 (database CDC) ✅ built, on demand (nothing running) · Phase 6 (Dataform gold + reconciliation) ✅ running daily in GCP · Phase 7 (PII masking, cost report, ops dashboard) ✅ · demo app next
 
-## Architecture (target)
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Sources
+    F[Partner files<br/>CSV / JSON]
+    W[Weather API<br/>hourly]
+    P[Payment provider<br/>webhooks]
+    DB[(App database<br/>Cloud SQL Postgres)]
+    G[Rider GPS<br/>events]
+  end
+  subgraph Ingestion
+    EV[GCS landing → Eventarc<br/>→ Cloud Run loader]
+    SCH[Cloud Scheduler<br/>→ Cloud Run job]
+    WH[Cloud Run webhook<br/>HMAC → Pub/Sub]
+    DS[Datastream CDC]
+    DF[Pub/Sub → Dataflow<br/>Apache Beam]
+  end
+  subgraph BigQuery
+    B[(bronze<br/>raw, append-only)]
+    S[(silver<br/>typed, deduplicated, SCD2)]
+    GO[(gold<br/>business models, cost)]
+  end
+  F --> EV --> B
+  W --> SCH --> B
+  P --> WH --> B
+  DB --> DS --> B
+  G --> DF --> B
+  DF --> S
+  B -- Dataform daily<br/>assertions + reconciliation --> S --> GO
+  GO --> L[Looker Studio]
+  GO -.-> APP[Demo app<br/>planned]
+  subgraph Ops
+    M[Cloud Monitoring<br/>alerts on every stage<br/>+ ops dashboard]
+    PII[Policy tags +<br/>dynamic masking]
+  end
+  B -.-> PII
+```
+
+Everything is in Terraform, runs in one personal GCP project, and costs close to nothing at rest: the
+billed pieces (Dataflow, Cloud SQL, Datastream) are started on demand and torn down by script.
+
 
 | Source | Example | Path |
 |---|---|---|
